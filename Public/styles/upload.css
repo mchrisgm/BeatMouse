@@ -1,0 +1,61 @@
+body {
+  margin: 0;
+  background: #0b1020;
+  color: #e8ecf5;
+  font: 16px/1.5 system-ui, sans-serif;
+}
+
+main {
+  max-width: 32rem;
+  margin: 3rem auto;
+  padding: 0 1rem;
+}
+
+label {
+  display: block;
+  margin-top: 1rem;
+  font-weight: 600;
+}
+
+input[type="text"],
+input[type="file"] {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 0.25rem;
+  padding: 0.5rem;
+  border: 1px solid #3c87eb;
+  border-radius: 6px;
+  background: #121a33;
+  color: inherit;
+}
+
+.help {
+  margin: 0.25rem 0 0;
+  color: #a9b3c9;
+  font-size: 0.875rem;
+}
+
+button {
+  margin-top: 1.25rem;
+  padding: 0.6rem 1.25rem;
+  border: 0;
+  border-radius: 6px;
+  background: #3c87eb;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+a {
+  color: #90ccf5;
+}
+
+#log .error {
+  color: #ff8a7a;
+}

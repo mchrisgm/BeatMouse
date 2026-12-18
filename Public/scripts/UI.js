@@ -64,21 +64,56 @@ function leaderboard(p, r) {
   pop();
   new clickText(createVector(p.x, p.y - 200, p.z), createVector(r.x, r.y, r.z), 100, "Leaderboard", false, false).display();
 
+  refreshLeaderboard(false);
+  if (customSong) {
+    new clickText(createVector(p.x, p.y - 80, p.z + 1), r, 40, "No leaderboard for custom songs", false, false).display();
+  } else if (leaderboardEntries.length == 0) {
+    new clickText(createVector(p.x, p.y - 80, p.z + 1), r, 40, "No scores yet for " + (selected_difficulty || "this song"), false, false).display();
+  } else {
+    for (let i = 0; i < Math.min(leaderboardEntries.length, 5); i++) {
+      const e = leaderboardEntries[i];
+      const name = e.name.length > 18 ? e.name.substring(0, 18) + "..." : e.name;
+      new clickText(createVector(p.x, p.y - 120 + i * 50, p.z + 1), r, 40, (i + 1) + ". " + name + "   " + e.score, false, false).display();
+    }
+  }
+
   if (!loggedIn) {
-    new clickText(createVector(p.x, p.y, p.z), createVector(r.x, r.y, r.z), 70, "Log in with Discord", function() {
-      loggedIn = true;
+    new clickText(createVector(p.x, p.y + 170, p.z), createVector(r.x, r.y, r.z), 60, "Log in with Discord", function() {
       window.location.href = loginURL;
     }, false).display();
   } else {
-    new clickText(createVector(p.x - 150, p.y + 200, p.z), createVector(r.x, r.y, r.z), 50, "Logged in as: " + userInfo.USER_NAME + "#" + userInfo.USER_DISC, false, false).display();
+    new clickText(createVector(p.x - 150, p.y + 200, p.z), createVector(r.x, r.y, r.z), 50, "Logged in as: " + userInfo.name, false, false).display();
     new clickText(createVector(p.x - 320, p.y - 180, p.z), createVector(r.x, r.y, r.z), 40, "Log out", function() {
-      localStorage.removeItem("userData");
       loggedIn = false;
-      window.location.href = "/";
+      fetch("/api/logout", { method: "POST" }).finally(() => { window.location.href = "/"; });
     }, false).display();
   }
+}
 
+// Fetches the top scores when the selected song or difficulty changes.
+function refreshLeaderboard(force) {
+  if (customSong || !selected_Song || !selected_difficulty) return;
+  const key = selected_Song.name + "/" + selected_difficulty;
+  if (key == leaderboardKey && !force) return;
+  leaderboardKey = key;
+  leaderboardEntries = [];
+  const query = "song=" + encodeURIComponent(selected_Song.name) + "&difficulty=" + encodeURIComponent(selected_difficulty);
+  fetch("/api/scores?" + query)
+    .then((res) => res.ok ? res.json() : { scores: [] })
+    .then((data) => { if (leaderboardKey == key) leaderboardEntries = data.scores; })
+    .catch((e) => console.error(e));
+}
 
+function submitScore() {
+  if (!loggedIn || customSong || scoreSubmitted || !selected_Song) return;
+  scoreSubmitted = true;
+  fetch("/api/scores", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ song: selected_Song.name, difficulty: selected_difficulty, score: score, hit: hit, notes: noteCount }),
+  })
+    .then(() => refreshLeaderboard(true))
+    .catch((e) => console.error("Could not save score", e));
 }
 
 function mainMenu(p, r) {

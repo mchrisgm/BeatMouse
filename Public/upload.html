@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BeatMouse · Upload a song</title>
+  <link rel="icon" href="favicon.png">
+  <link rel="stylesheet" href="styles/upload.css">
+</head>
+<body>
+  <main>
+    <h1>Upload a song</h1>
+    <p id="status">Checking your login…</p>
+
+    <form id="upload-form" hidden>
+      <label for="zip">Beat Saber song zip</label>
+      <input type="file" id="zip" accept=".zip" required>
+
+      <label for="name">Folder name</label>
+      <input type="text" id="name" required maxlength="100"
+        aria-describedby="name-help">
+      <p id="name-help" class="help">Letters, numbers, spaces and _ . ( ) ' &amp; , ! -. Uploading to an existing name replaces its files.</p>
+
+      <button type="submit">Upload</button>
+    </form>
+
+    <ul id="log" aria-live="polite"></ul>
+    <p><a href="/">Back to the game</a></p>
+  </main>
+  <script src="scripts/jszip.js"></script>
+  <script src="scripts/upload.js"></script>
+</body>
+</html>

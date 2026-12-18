@@ -89,6 +89,7 @@ function resetStats() {
   intro = true;
   intro_time = 0;
   comboMulti = 0;
+  scoreSubmitted = false;
   song_audio.setVolume(options.song_Volume.value / 100);
 }
 
@@ -97,6 +98,7 @@ function stopMusic() {
   objectVelocity = 0;
   sp = false;
   canvasState = ENDSCREEN;
+  submitScore();
 }
 
 
