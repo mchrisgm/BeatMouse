@@ -1,11 +1,10 @@
 {
   "name": "BeatMouse",
   "version": "1.0.0",
-  "description": "",
-  "main": "electron-app.js",
+  "description": "Browser rhythm game with songs served from Dropbox and Discord login",
+  "main": "index.js",
   "scripts": {
-    "test": "electron .",
-    "start": "node -r esm index.js"
+    "start": "node index.js"
   },
   "keywords": [],
   "author": "MChrisGM",
@@ -15,8 +14,6 @@
     "discord-oauth2": "^2.2.0",
     "dotenv": "^8.2.0",
     "dropbox": "^10.34.0",
-    "electron": "^34.0.2",
-    "esm": "^3.2.25",
     "express": "^4.18.2",
     "express-async-handler": "^1.1.4",
     "immediate": "^3.3.0",
