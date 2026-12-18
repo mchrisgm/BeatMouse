@@ -1,0 +1,133 @@
+const path = require('path');
+const { Readable } = require('stream');
+const { pipeline } = require('stream/promises');
+const express = require('express');
+const helmet = require('helmet');
+const { rateLimit } = require('express-rate-limit');
+const asyncHandler = require('express-async-handler');
+const mime = require('mime');
+const { createAuth } = require('./auth');
+const { validateRun } = require('./scores');
+const { isSafeName, isUploadableFile } = require('./names');
+
+const limiter = (windowMinutes, limit) =>
+  rateLimit({ windowMs: windowMinutes * 60 * 1000, limit, standardHeaders: 'draft-7', legacyHeaders: false });
+
+function contentType(file) {
+  if (file.toLowerCase().endsWith('.egg')) return 'audio/ogg'; // Beat Saber's renamed .ogg
+  return mime.getType(file) || 'application/octet-stream';
+}
+
+function createApp({ catalog, scores, dbx, oauth, jwtSecret, secureCookies = false, adminIds = [], log, fetchImpl = fetch }) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1); // Heroku and Replit sit behind one proxy; needed for per-IP rate limits
+
+  app.use(helmet({
+    contentSecurityPolicy: {
+      directives: {
+        'script-src': ["'self'", 'https://cdnjs.cloudflare.com', 'https://cdn.jsdelivr.net'],
+        'img-src': ["'self'", 'data:', 'blob:', 'https://cdn.discordapp.com'],
+        'media-src': ["'self'", 'blob:'],
+        'connect-src': ["'self'", 'blob:'],
+        'upgrade-insecure-requests': secureCookies ? [] : null,
+      },
+    },
+  }));
+
+  app.get('/healthz', (req, res) => {
+    const status = catalog.status();
+    res.status(status.lastRefresh ? 200 : 503).json({ ok: Boolean(status.lastRefresh), ...status });
+  });
+
+  const auth = createAuth({ oauth, jwtSecret, secureCookies, adminIds, log });
+  app.use(['/login', '/discord'], limiter(15, 30));
+  app.use(auth.router);
+
+  const songsReady = asyncHandler(async (req, res, next) => {
+    if (await catalog.whenReady()) return next();
+    res.status(503).json({ error: 'Songs are not available right now, try again shortly' });
+  });
+
+  app.get('/api/songs', limiter(1, 60), songsReady, (req, res) => {
+    res.set('Cache-Control', 'no-cache');
+    res.json(catalog.list());
+  });
+
+  app.get('/api/songs/:song/files/:file', limiter(1, 300), songsReady, asyncHandler(async (req, res) => {
+    const { song, file } = req.params;
+    const entry = catalog.getFile(song, file);
+    if (!entry) return res.status(404).json({ error: 'File not found' });
+
+    const etag = `"${entry.rev}"`;
+    res.set('ETag', etag);
+    res.set('Cache-Control', req.query.rev === entry.rev ? 'public, max-age=31536000, immutable' : 'no-cache');
+    if (req.headers['if-none-match'] === etag) return res.status(304).end();
+
+    const upstream = await fetchImpl(await catalog.tempLink(entry.path));
+    if (!upstream.ok || !upstream.body) {
+      log.error('dropbox download failed', { song, file, status: upstream.status });
+      return res.status(502).json({ error: 'Could not download the file' });
+    }
+    res.set('Content-Type', contentType(file));
+    const length = upstream.headers.get('content-length');
+    if (length) res.set('Content-Length', length);
+    try {
+      await pipeline(Readable.fromWeb(upstream.body), res);
+    } catch (err) {
+      log.warn('file stream ended early', { song, file, error: err.message });
+    }
+  }));
+
+  app.get('/api/scores', limiter(1, 60), asyncHandler(async (req, res) => {
+    const { song, difficulty } = req.query;
+    if (typeof song !== 'string' || typeof difficulty !== 'string') return res.status(400).json({ error: 'song and difficulty are required' });
+    res.set('Cache-Control', 'no-cache');
+    res.json({ scores: await scores.top(song, difficulty) });
+  }));
+
+  app.post('/api/scores', limiter(1, 10), auth.requireUser, express.json({ limit: '10kb' }), songsReady, asyncHandler(async (req, res) => {
+    const problem = validateRun(req.body);
+    if (problem) return res.status(400).json({ error: problem });
+    const song = catalog.getSong(req.body.song);
+    if (!song) return res.status(400).json({ error: 'Unknown song' });
+    if (song.meta && !song.meta.difficulties.includes(req.body.difficulty)) return res.status(400).json({ error: 'Unknown difficulty' });
+    const { score, hit, notes, difficulty } = req.body;
+    res.json(await scores.submit({ song: song.name, difficulty, user: req.user, score, hit, notes }));
+  }));
+
+  app.put('/api/songs/:song/files/:file', limiter(10, 300), auth.requireAdmin,
+    express.raw({ type: () => true, limit: '60mb' }),
+    asyncHandler(async (req, res) => {
+      const { song, file } = req.params;
+      if (!isSafeName(song)) return res.status(400).json({ error: 'Song name can use letters, numbers, spaces and _ . ( ) \' & , ! -' });
+      if (!isUploadableFile(file)) return res.status(400).json({ error: `File type not allowed: ${file}` });
+      if (!Buffer.isBuffer(req.body) || req.body.length === 0) return res.status(400).json({ error: 'Empty file' });
+      await dbx.filesUpload({ path: catalog.filePath(song, file), contents: req.body, mode: { '.tag': 'overwrite' } });
+      log.info('song file uploaded', { song, file, bytes: req.body.length, userId: req.user.id });
+      res.status(201).json({ ok: true });
+    }));
+
+  app.post('/api/songs/refresh', limiter(10, 30), auth.requireAdmin, asyncHandler(async (req, res) => {
+    if (!(await catalog.refresh())) return res.status(502).json({ error: 'Could not reach Dropbox' });
+    res.json(catalog.status());
+  }));
+
+  app.use(express.static(path.join(__dirname, '..', 'Public')));
+
+  app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
+
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, req, res, next) => {
+    const status = err.status || err.statusCode;
+    if (status && (status < 500 || err.expose)) return res.status(status).json({ error: err.expose ? err.message : 'Bad request' });
+    log.error('request failed', { method: req.method, path: req.path, error: err.message });
+    if (res.headersSent) return res.end();
+    // Dropbox SDK errors carry the HTTP status Dropbox returned
+    res.status(err.error && err.status ? 502 : 500).json({ error: 'Something went wrong' });
+  });
+
+  return app;
+}
+
+module.exports = { createApp };

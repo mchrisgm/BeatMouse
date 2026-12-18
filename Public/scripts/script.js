@@ -14,30 +14,19 @@ async function preload() {
   beatFont = loadFont('styles/Teko-Regular.ttf');
   neonFont = loadFont('styles/NeonTubes2.otf');
 
-  if (localStorage.getItem('userData') != null) {
-    userInfo = JSON.parse(localStorage.getItem('userData'));
-    loggedIn = true;
-  } else {
-    userInfo = null;
-    loggedIn = false;
-  }
-
   loadOptions();
+
+  localStorage.removeItem('userData'); // old login data, the session is a cookie now
+  userInfo = await getMe();
+  loggedIn = Boolean(userInfo);
 
   let listGettingPromise = getList();
   songs = await listGettingPromise;
   songs.sort((a, b) => a.name.localeCompare(b.name));
 
-  if (options['song_Name'] == '') {
-    options['song_Name'] = songs[0]['name'];
-  }
-
-  let selected_Song;
-  for (const i of songs) {
-    if (i['name'] == options['song_Name']) {
-      selected_Song = i;
-    }
-  }
+  // Fall back to the first song when the saved one was removed or renamed.
+  selected_Song = songs.find((s) => s.name == options['song_Name']) || songs[0];
+  options['song_Name'] = selected_Song ? selected_Song.name : '';
 
   mineModel = loadModel('assets/mine.obj');
   blockModelDir = loadModel('assets/block-directional.obj');

@@ -4,11 +4,12 @@ A rhythm game played with the mouse in the browser. Blocks fly toward you in tim
 
 ## Running locally
 
-Requires Node.js and npm.
+Requires Node.js 22 or newer.
 
 ```sh
 npm install
 npm start
+npm test   # server tests, no Dropbox or Discord needed
 ```
 
 The server listens on `PORT` (default `3000`) and serves the game from `Public/`.
@@ -21,21 +22,51 @@ Put these in a `.env` file in the project root (it is git-ignored):
 | --- | --- |
 | `PORT` | Port to listen on (optional, default `3000`) |
 | `DBX_KEY`, `DBX_SECRET`, `DBX_REFRESH` | Dropbox app key, secret and refresh token for the song folder |
-| `CLIENT_ID`, `CLIENT_SECRET`, `REDIRECT_URI` | Discord OAuth2 application (`REDIRECT_URI` should point at `/discord`) |
-| `JWTPASS` | Secret used to sign the login token |
+| `DBX_SONGS_PATH` | Dropbox folder that holds the songs (optional, default the app folder root) |
+| `SONG_REFRESH_MINUTES` | How often to re-read the song list from Dropbox (optional, default `5`, `0` turns it off) |
+| `CLIENT_ID`, `CLIENT_SECRET`, `REDIRECT_URI` | Discord OAuth2 application. `REDIRECT_URI` is `https://<your host>/discord` and must also be added under Redirects in the Discord developer portal |
+| `JWTPASS` | Long random secret used to sign login sessions. Changing it logs everyone out |
+| `ADMIN_IDS` | Comma-separated Discord user IDs allowed to upload songs (optional) |
+
+Login, leaderboards and uploads are switched off until all four Discord/JWT variables are set. When `REDIRECT_URI` is `https`, cookies are marked `Secure`.
 
 ## Songs
 
-Each top-level folder in the Dropbox app folder is one song. The server lists the folders on startup, and the client downloads a song's files (beatmap files and one `.ogg`/`.egg` audio file) when it is played.
+Each folder directly under the songs folder is one song, in Beat Saber format: an `Info.dat`, one `.dat` file per difficulty (only `OneSaber` maps are played), a cover image and one `.ogg`/`.egg` audio file. Folders whose name starts with `_` are ignored.
+
+The server reads the song list and each `Info.dat` on startup and every few minutes after that. The client downloads a song's files when it is selected, and the browser caches each file version, so replaying a song loads instantly.
+
+Admins (see `ADMIN_IDS`) can add songs at `/upload.html` by picking a song zip. Anyone can play a song zip from their own disk with **Custom Song** in the song list; nothing is uploaded for that.
+
+## Leaderboards
+
+Logged-in players' best score per song and difficulty is saved to `_beatmouse/scores.json` in the songs folder, and the top five show on the Leaderboard panel. Scores are reported by the browser, so the server only rejects impossible numbers. The file is written by a single server process, so run one instance (or move scores to a database first).
+
+## API
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/songs` | Song list with file revisions and `Info.dat` metadata |
+| `GET /api/songs/:song/files/:file` | One song file, streamed from Dropbox |
+| `GET /api/scores?song=&difficulty=` | Top 10 scores |
+| `POST /api/scores` | Save a run (logged in) |
+| `GET /api/me`, `POST /api/logout` | Current user, log out |
+| `GET /login`, `GET /discord` | Discord login and its callback |
+| `PUT /api/songs/:song/files/:file`, `POST /api/songs/refresh` | Upload a song file, re-read the song list (admins) |
+| `GET /healthz` | 200 once the song list has loaded |
 
 ## Project layout
 
-- `index.js`: Express server, Dropbox song API (`/get-list`, `/get-song`) and Discord login (`/discord`)
-- `Public/`: the game client (p5.js), assets, sounds and styles
+- `index.js`: reads config and starts the server
+- `server/`: the Express app (`app.js`), song catalog, Discord login, leaderboards
+- `test/`: server tests using a fake Dropbox and Discord (`node --test`)
+- `Public/`: the game client (p5.js), the upload page, assets, sounds and styles
 
 ## Deploying
 
-The `Procfile` runs `npm start`, so the app runs as-is on Heroku-style hosts. It can also be imported into Replit.
+The `Procfile` runs `npm start`, so the app runs as-is on Heroku-style hosts. It can also be imported into Replit. Point the host's health check at `/healthz`. The server trusts one proxy hop for client IPs (used by rate limiting), which matches Heroku, Replit and most PaaS hosts.
+
+Logs are one JSON object per line. CI runs the tests on every pull request.
 
 ## Contributing
 

@@ -1,86 +1,71 @@
-const getSong = (song) => new Promise((resolve, reject) => {
-  const files = new Map();
-  let filesReceived = 0;
-  maxFilesLoaded = song.filenames.length - 1;
+const isAudioFile = (file) => file.endsWith(".ogg") || file.endsWith(".egg");
+
+// The rev in the URL lets the browser cache each file version for good.
+const songFileUrl = (song, file) =>
+  `/api/songs/${encodeURIComponent(song.name)}/files/${encodeURIComponent(file)}?rev=${encodeURIComponent((song.revs || {})[file] || "")}`;
+
+async function fetchBlob(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Could not load ${url} (${res.status})`);
+  return res.blob();
+}
+
+const getSong = async (song) => {
+  const names = song.filenames.filter((f) => !isAudioFile(f));
+  maxFilesLoaded = names.length;
   filesLoaded = 0;
-  for (const file of song.filenames) {
-    if (!file.endsWith(".ogg") && !file.endsWith(".egg")) {
-      const oReq = new XMLHttpRequest();
-      oReq.open("POST", "/get-song");
-      oReq.responseType = "blob";
-      oReq.addEventListener("load", () => {
-        files.set(file, oReq.response);
-        filesReceived++;
-        filesLoaded++;
-        if (filesReceived == maxFilesLoaded) {
-          resolve(files);
-        }
-      });
-      oReq.setRequestHeader('song', song.name);
-      oReq.setRequestHeader('file', file);
-      oReq.send();
-    }
-  }
-});
-
-const getAudio = (song, progressCallback) => new Promise((resolve, reject) => {
   const files = new Map();
-  let filesReceived = 0;
-  for (const file of song.filenames) {
-    if (file.endsWith(".ogg") || file.endsWith(".egg")) {
-      const oReq = new XMLHttpRequest();
-      oReq.open("POST", "/get-song");
-      oReq.responseType = "blob";
-      oReq.addEventListener("load", () => {
-        files.set(file, oReq.response);
-        filesReceived++;
-        if (filesReceived == 1) {
-          resolve(files);
-        }
-      });
-      oReq.addEventListener('progress', progressCallback);
-      oReq.setRequestHeader('song', song.name);
-      oReq.setRequestHeader('file', file);
-      oReq.send();
-    }
+  await Promise.all(names.map(async (file) => {
+    files.set(file, await fetchBlob(songFileUrl(song, file)));
+    filesLoaded++;
+  }));
+  return files;
+};
+
+const getAudio = async (song) => {
+  const files = new Map();
+  for (const file of song.filenames.filter(isAudioFile)) {
+    files.set(file, await fetchBlob(songFileUrl(song, file)));
   }
-});
+  return files;
+};
 
+const getList = async () => {
+  const res = await fetch("/api/songs");
+  if (!res.ok) throw new Error(`Could not load the song list (${res.status})`);
+  return res.json();
+};
 
+const getMe = async () => {
+  try {
+    const res = await fetch("/api/me");
+    return res.ok ? (await res.json()).user : null;
+  } catch (e) {
+    return null;
+  }
+};
 
-const getList = () => new Promise((resolve, reject) => {
-  var oReq = new XMLHttpRequest();
-  oReq.open("POST", "/get-list");
-  oReq.addEventListener("load", () => {
-    let list = JSON.parse(oReq.response);
-    resolve(list);
-  });
-  oReq.send();
-});
-
-
-const getCustomSong = () => new Promise((resolve, reject) => {
-  let formData = new FormData();
-  formData.append("file", document.querySelector('[type="file"]').files[0]);
-
-  let request = new XMLHttpRequest();
-  request.open("POST", "https://beatmouse-beatmap-converter.herokuapp.com/convert");
-  // request.responseType = "JSON";
-  request.addEventListener("load", () => {
-    if(request.response){
-      songFiles = objectToMap(JSON.parse(request.response));
-      resolve()
-    }
-  });
-  request.send(formData);
-});
+// Plays a Beat Saber song zip straight from disk, nothing is uploaded.
+const getCustomSong = async () => {
+  const zip = await JSZip.loadAsync(document.querySelector('[type="file"]').files[0]);
+  songFiles = new Map();
+  for (const entry of Object.values(zip.files)) {
+    if (entry.dir) continue;
+    songFiles.set(entry.name.split("/").pop(), await entry.async("blob"));
+  }
+  customSong = true;
+};
 
 let uploading = false;
 
 $(() => {
   $("#file-selector").on('change', async () => {
-    await getCustomSong();
-    loadSong();
+    try {
+      await getCustomSong();
+      loadSong();
+    } catch (e) {
+      console.error("Could not open that song zip", e);
+    }
   });
 })
 
@@ -89,8 +74,14 @@ async function loadSong(sng) {
 	loaded = false;
 
 	if (sng) {
-		let songGettingPromise = getSong(sng);
-		songFiles = await songGettingPromise;
+		try {
+			songFiles = await getSong(sng);
+			customSong = false;
+		} catch (e) {
+			console.error(e);
+			loading = false;
+			return;
+		}
 	}
 
 	if (songFiles.has('Info.dat')) {

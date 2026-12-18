@@ -4,7 +4,8 @@
   "description": "Browser rhythm game with songs served from Dropbox and Discord login",
   "main": "index.js",
   "scripts": {
-    "start": "node index.js"
+    "start": "node index.js",
+    "test": "node --test"
   },
   "keywords": [],
   "author": "MChrisGM",
@@ -15,8 +16,12 @@
     "dropbox": "^10.34.0",
     "express": "^4.18.2",
     "express-async-handler": "^1.1.4",
-    "isomorphic-fetch": "^3.0.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.2",
     "mime": "^2.5.2"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }
