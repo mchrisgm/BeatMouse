@@ -7,7 +7,6 @@ const { Dropbox } = require('dropbox');
 const mime = require('mime');
 const DiscordOauth2 = require("discord-oauth2");
 const asyncHandler = require("express-async-handler");
-const bodyParser = require("body-parser");
 const jwt = require('jsonwebtoken');
 var app = express();
 
