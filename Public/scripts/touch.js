@@ -56,16 +56,14 @@ function initTouchControls() {
 }
 
 const isTouch = () => document.body.classList.contains('touch');
-const isPortrait = () => isTouch() && innerHeight > innerWidth;
 
-// On phones, play in fullscreen landscape where the browser allows it (Android; iOS has no page fullscreen).
+// On phones, play in fullscreen where the browser allows it (Android; iOS has no page fullscreen).
+// Either orientation plays, so the screen is not locked.
 function enterGameScreen() {
   if (!isTouch() || document.fullscreenElement || matchMedia('(display-mode: fullscreen)').matches) return;
   const el = document.documentElement;
   if (!el.requestFullscreen) return;
-  el.requestFullscreen({ navigationUI: 'hide' })
-    .then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'))
-    .catch(() => {}); // refused is fine, the game still plays
+  el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); // refused is fine, the game still plays
 }
 
 // Keeps the screen from dimming during a song, pauses included. Safe to call every frame.

@@ -23,11 +23,7 @@ class Block {
     }
     this.rotation = 0;
 
-    if(this.cutDirection == 8 ){
-      this.model = blockModelCen;
-    }else{
-      this.model = blockModelDir;
-    }
+    this.rgb = this.color.levels.slice(0, 3);
 
     this.pos = createVector(
       indexs[this.lineIndex], 
@@ -82,54 +78,31 @@ class Block {
     return this.hit || this.missed || cam.centerZ - this.pos.z <= -2000;
   }
 
-  display() { //Display block
+  display() {
     if (this.hit) { return; }
-
-    let cameraZdistance = cam.centerZ - this.pos.z;
-
-    smooth();
-
-    stroke(60);
-
-    let r = map(cameraZdistance, 500, 2500, this.color.levels[0], 0);
-    let g = map(cameraZdistance, 500, 2500, this.color.levels[1], 0);
-    let b = map(cameraZdistance, 500, 2500, this.color.levels[2], 0);
-
-    emissiveMaterial(r, g, b);
-    strokeWeight(1);
-    shininess(5);
-
-    if (this.type == 3) {
-      specularMaterial(this.color);
-      shininess(10);
-      stroke(180);
-    }
+    const near = cam.centerZ - this.pos.z; // negative once the note has passed the camera's centre
+    // Notes grow in from nothing far down the track instead of popping into view.
+    const grow = Math.min(1, Math.max(0, (2900 - near) / 500));
 
     push();
     translate(this.pos.x, this.pos.y, this.pos.z);
-    smooth();
-    noStroke();
+    const s = (this.size / 2) * grow;
 
-    if (this.type == 1 || this.type == 0) {
+    if (this.type == 3) {
+      rotateY(millis() / 600 + this.time);
+      rotateX(millis() / 900);
+      scale(s * 1.05);
+      drawMesh(mineModel, [38, 36, 46], { rim: 2.2, emissive: 0.05 });
+      // A red core so mines read as danger from far away.
+      scale(0.45);
+      drawMesh(cubeMesh, [255, 40, 60], { emissive: 1, alpha: 0.9 });
+    } else {
       rotateZ(this.rotation);
-      push();
-      scale(23);
-      model(this.model);
-      pop();
-      translate(0, 0, (this.size / 2) - 10);
-      if (cam.centerZ - this.pos.z < -100) {
-        fill(255, 119, 41);
-      } else {
-        fill(255);
-      }
-      rectMode(CENTER);
-      rect(0,0,25,25);
-    } else if (this.type == 3) {
-      push();
-      scale(23);
-      fill(90);
-      model(mineModel);
-      pop();
+      scale(s);
+      drawMesh(cubeMesh, this.rgb, { rim: 1.1, emissive: 0.12 });
+      // The arrow (or dot) is pure white and unlit, slightly in front of the face, so it reads at any angle.
+      translate(0, 0, 1.01);
+      drawMesh(this.cutDirection == 8 ? dotMesh : arrowMesh, [255, 255, 255], { emissive: 1, fog: 0.7 });
     }
     pop();
   }
@@ -336,7 +309,7 @@ class Block {
           this.score = Math.floor(this.score);
 
           const [r, g, b] = this.color.levels;
-          showPopup(this.score, centerX, this.color.toString(), `rgb(${r + 30}, ${g + 30}, ${b + 30})`);
+          showPopup(this.score, centerX, centerY, `rgb(${r}, ${g}, ${b})`, false);
         }
 
       }
@@ -345,7 +318,7 @@ class Block {
           this.missed = true;
             this.score = 0;
 
-          showPopup("Miss", width / 2, "pink", "red");
+          showPopup("Miss", width / 2, height * 0.62, "rgb(255, 60, 90)", true);
 
         }
 
