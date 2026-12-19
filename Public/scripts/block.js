@@ -83,10 +83,13 @@ class Block {
     const near = cam.centerZ - this.pos.z; // negative once the note has passed the camera's centre
     // Notes grow in from nothing far down the track instead of popping into view.
     const grow = Math.min(1, Math.max(0, (2900 - near) / 500));
+    // Past the beat line notes fade out before they reach the camera, instead of filling the screen.
+    const fade = Math.min(1, Math.max(0, (900 - this.pos.z) / 160));
+    if (fade <= 0) return;
 
     push();
     translate(this.pos.x, this.pos.y, this.pos.z);
-    const s = (this.size / 2) * grow;
+    const s = (this.size / 2) * grow * fade;
 
     if (this.type == 3) {
       rotateY(millis() / 600 + this.time);
@@ -99,10 +102,18 @@ class Block {
     } else {
       rotateZ(this.rotation);
       scale(s);
-      drawMesh(cubeMesh, this.rgb, { rim: 1.1, emissive: 0.12 });
-      // The arrow (or dot) is pure white and unlit, slightly in front of the face, so it reads at any angle.
+      drawMesh(cubeMesh, this.rgb, { rim: 1.2, emissive: 0.16, gloss: 0.9 });
+      // The arrow (or dot) is pure white and unlit, slightly in front of the face, with a soft glow behind it.
+      const mark = this.cutDirection == 8 ? dotMesh : arrowMesh;
       translate(0, 0, 1.01);
-      drawMesh(this.cutDirection == 8 ? dotMesh : arrowMesh, [255, 255, 255], { emissive: 1, fog: 0.7 });
+      blendMode(ADD);
+      push();
+      scale(1.3);
+      drawMesh(mark, scaled(mixColor(this.rgb, [255, 255, 255], 0.6), 0.5), { emissive: 1, fog: 0.7 });
+      pop();
+      blendMode(BLEND);
+      translate(0, 0, 0.01);
+      drawMesh(mark, [255, 255, 255], { emissive: 1, fog: 0.7 });
     }
     pop();
   }
