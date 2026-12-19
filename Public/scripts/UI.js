@@ -146,13 +146,17 @@ function renderDifficulties() {
     button.addEventListener('click', () => selectDifficulty(diff.name));
     box.append(button);
   }
-  const stats = [Math.round(song_infoDat['_beatsPerMinute']) + ' BPM'];
-  if (beatmap) stats.push(beatmap['_notes'].length + ' notes');
-  $('song-stats').replaceChildren(...stats.map((text) => {
-    const chip = document.createElement('span');
-    chip.className = 'chip';
-    chip.textContent = text;
-    return chip;
+  const stats = [['BPM', Math.round(song_infoDat['_beatsPerMinute'])]];
+  if (beatmap) stats.push(['Notes', beatmap['_notes'].length], ['Obstacles', (beatmap['_obstacles'] || []).length]);
+  $('song-stats').replaceChildren(...stats.map(([label, value]) => {
+    const row = document.createElement('span');
+    row.className = 'stat-row';
+    const name = document.createElement('span');
+    name.textContent = label;
+    const number = document.createElement('b');
+    number.textContent = value;
+    row.append(name, number);
+    return row;
   }));
 }
 

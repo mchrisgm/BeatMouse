@@ -28,7 +28,7 @@ class Block {
     this.pos = createVector(
       indexs[this.lineIndex], 
       layers[this.lineLayer], 
-      300 - (this.time * 60 / bpm) * noteSpeed
+      BEAT_Z - (this.time * 60 / bpm) * noteSpeed
     );
     
     this.z0 = this.pos.z;
@@ -84,7 +84,7 @@ class Block {
     // Notes grow in from nothing far down the track instead of popping into view.
     const grow = Math.min(1, Math.max(0, (2900 - near) / 500));
     // Past the beat line notes fade out before they reach the camera, instead of filling the screen.
-    const fade = Math.min(1, Math.max(0, (900 - this.pos.z) / 160));
+    const fade = Math.min(1, Math.max(0, (BEAT_Z + HIT_LATE + 40 - this.pos.z) / 80));
     if (fade <= 0) return;
 
     push();
@@ -121,7 +121,7 @@ class Block {
   collision() {
     if (!sp || paused) { return; }
     if (!this.hit && !this.missed) {
-      if (cam.centerZ - this.pos.z < -200  && cam.centerZ - this.pos.z > -1000 ) {
+      if (this.pos.z > BEAT_Z - HIT_EARLY && this.pos.z < BEAT_Z + HIT_LATE) {
 
         let v = screenPosition(this.pos);
         v.x = v.x + width / 2;
@@ -325,11 +325,11 @@ class Block {
 
       }
 
-      if (this.type != 3 && cam.centerZ - this.pos.z < -1000) {
+      if (this.type != 3 && this.pos.z >= BEAT_Z + HIT_LATE) {
           this.missed = true;
             this.score = 0;
 
-          showPopup("Miss", width / 2, height * 0.62, "rgb(255, 60, 90)", true);
+          showPopup("Miss", width / 2, height * 0.7, "rgb(255, 60, 90)", true);
 
         }
 

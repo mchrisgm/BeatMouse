@@ -1293,3 +1293,337 @@ body.touch .mouse-only {
     min-height: 44px;
   }
 }
+
+/* ======================================================================
+   Arcade menu skin: condensed italic caps, slanted title banners,
+   slate glass panels, white selected rows, outlined pill buttons.
+   ====================================================================== */
+
+:root {
+  --cyan: #2ed0ff;
+  --magenta: #e43bd6;
+  --slate: rgba(22, 30, 46, 0.78);
+  --slate-row: rgba(255, 255, 255, 0.045);
+}
+
+.panel,
+.card {
+  background: var(--slate);
+  border-color: rgba(255, 255, 255, 0.07);
+  border-radius: 20px;
+}
+
+/* Condensed caps for everything you read at a glance. */
+.panel-title,
+.tabs button,
+.btn,
+.song-list button,
+.song-meta h3,
+.difficulties button,
+.stats,
+.leaderboard li,
+.setting,
+.card-title,
+.results-song,
+.hud-label,
+.tagline {
+  font-family: var(--font-display);
+  font-weight: normal;
+  letter-spacing: 0.03em;
+}
+
+/* Slanted banner titles, each panel with its own accent. */
+.panel-title {
+  position: relative;
+  margin: -4px -4px 18px;
+  padding: 6px 18px 2px;
+  font-size: 1.9rem;
+  font-style: italic;
+  text-align: center;
+  isolation: isolate;
+}
+
+.panel-title::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  transform: skewX(-14deg);
+  border-radius: 4px;
+  background: linear-gradient(90deg, rgba(228, 59, 214, 0.15), var(--magenta));
+}
+
+.panel-scores .panel-title::before {
+  background: linear-gradient(90deg, var(--cyan), rgba(46, 208, 255, 0.2));
+}
+
+/* Tabs: plain caps, the active one in cyan on a dark plate. */
+.tabs {
+  background: rgba(10, 14, 24, 0.7);
+  border-radius: 10px;
+  padding: 3px;
+}
+
+.tabs button {
+  border-radius: 8px;
+  font-size: 1.15rem;
+  text-transform: uppercase;
+  padding: 0 1.2em;
+  line-height: 1;
+  padding-top: 0.15em;
+}
+
+.tabs button[aria-selected="true"] {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--cyan);
+}
+
+/* Buttons: outlined white pills; filled white when primary is hovered or pressed. */
+.btn {
+  font-size: 1.2rem;
+  text-transform: uppercase;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  background: transparent;
+  padding-top: 0.12em;
+}
+
+.btn-sm {
+  font-size: 1rem;
+  border-width: 1.5px;
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.btn-primary,
+.btn-primary:disabled {
+  background: transparent;
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 0 transparent;
+  letter-spacing: 0.06em;
+}
+
+.btn-lg {
+  font-size: 1.6rem;
+}
+
+.btn-xl {
+  font-size: 1.7rem;
+  border-width: 3px;
+}
+
+#start-button {
+  animation: breathe-outline 2.4s ease-in-out infinite;
+}
+
+@keyframes breathe-outline {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(46, 208, 255, 0); }
+  50% { box-shadow: 0 0 24px 2px rgba(46, 208, 255, 0.55); }
+}
+
+.btn-primary:active:not(:disabled) {
+  background: #fff;
+  color: #0b1220;
+}
+
+@media (hover: hover) {
+  .btn-primary:hover:not(:disabled) {
+    background: #fff;
+    color: #0b1220;
+    box-shadow: 0 0 24px rgba(255, 255, 255, 0.35);
+  }
+
+  .btn:hover:not(:disabled) {
+    border-color: #fff;
+  }
+}
+
+/* Search: a dark slot with a cyan focus edge. */
+#song-search {
+  border-radius: 10px;
+  background: rgba(8, 12, 20, 0.6);
+}
+
+#song-search:focus {
+  border-color: var(--cyan);
+}
+
+/* Song rows: caps title, small artist; the selected row turns solid white. */
+.song-list {
+  margin: 0;
+  padding: 0;
+}
+
+.song-list li + li {
+  margin-top: 2px;
+}
+
+.song-list button {
+  border-radius: 6px;
+  font-size: 1.35rem;
+  line-height: 1;
+  text-transform: uppercase;
+  padding: 9px 14px 6px;
+}
+
+.song-list button .muted {
+  margin-top: 2px;
+  font-size: 0.95rem;
+  text-transform: none;
+}
+
+.song-list button[aria-pressed="true"] {
+  background: #fff;
+  color: #0b1220;
+}
+
+.song-list button[aria-pressed="true"] .muted {
+  color: #4a5670;
+}
+
+.song-list button[aria-pressed="true"]::before {
+  display: none;
+}
+
+/* Selected song: big italic caps title in the accent colour, stats as label / value rows. */
+.song-meta h3 {
+  font-size: 2.3rem;
+  font-style: italic;
+  text-transform: uppercase;
+  color: #ff4f86;
+}
+
+#song-artist {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-style: italic;
+  text-transform: uppercase;
+  color: #ff8fb1;
+}
+
+.stats {
+  display: grid;
+  gap: 2px;
+  min-width: 11em;
+  margin: 12px auto 0 !important;
+  font-size: 1.25rem;
+}
+
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  line-height: 1.1;
+}
+
+.stat-row b {
+  font-weight: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Difficulties: stacked caps, the chosen one a white bar. */
+.difficulties {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  width: min(100%, 220px);
+  margin: 0 auto;
+}
+
+.difficulties button {
+  border: 0;
+  border-radius: 4px;
+  font-size: 1.35rem;
+  text-transform: uppercase;
+  color: var(--text);
+  padding-top: 0.15em;
+}
+
+.difficulties button[aria-pressed="true"] {
+  background: #fff;
+  color: #0b1220;
+}
+
+/* Leaderboard: rank, caps name, cyan score. */
+.leaderboard li {
+  font-size: 1.3rem;
+  text-transform: uppercase;
+  min-height: 40px;
+}
+
+.leaderboard .score-color {
+  color: var(--cyan);
+  font-weight: normal;
+}
+
+.lb-name {
+  font-weight: normal;
+}
+
+/* Settings: caps labels, cyan values. */
+.setting {
+  font-size: 1.25rem;
+  text-transform: uppercase;
+}
+
+.setting output {
+  color: var(--cyan);
+}
+
+/* Side panels lean in on wide screens, like screens wrapped around the player. */
+@media (min-width: 1100px) and (min-height: 600px) {
+  .panels {
+    perspective: 1400px;
+  }
+
+  .panel-settings {
+    transform: rotateY(10deg);
+    transform-origin: right center;
+  }
+
+  .panel-scores {
+    transform: rotateY(-10deg);
+    transform-origin: left center;
+  }
+}
+
+/* Cards (pause, results) in the same skin. */
+.card-title {
+  font-size: 3rem;
+  font-style: italic;
+}
+
+.card-kicker {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: normal;
+  letter-spacing: 0.2em;
+  color: var(--cyan);
+}
+
+.results-song {
+  font-style: italic;
+  text-transform: uppercase;
+  color: #ff4f86;
+}
+
+.results-stats .stat {
+  color: #fff;
+}
+
+.results-stats .score-color {
+  color: var(--cyan);
+}
+
+.hud-label {
+  font-size: 0.95rem;
+  letter-spacing: 0.12em;
+}
+
+/* Portrait / short screens: tighten the bigger type. */
+@media (max-width: 700px) and (orientation: portrait), (max-height: 500px) {
+  .song-meta h3 { font-size: 1.7rem; }
+  .stats { margin: 6px 0 0 !important; font-size: 1.05rem; min-width: 9em; }
+  .difficulties { flex-direction: row; width: auto; justify-content: flex-start; }
+  .difficulties button { padding: 0 0.9em; }
+  .song-list button { font-size: 1.2rem; }
+  .btn-lg { font-size: 1.4rem; }
+}

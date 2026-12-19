@@ -216,9 +216,6 @@ function mixColor(a, b, t) {
 const TRACK_Y = 110;
 const TRACK_TOP = TRACK_Y - 10;
 
-// z where a note is on the beat: Block places it at 300 at its time. The beat line marks it.
-const BEAT_Z = 300;
-
 // The canvas clear colour, matching the fog so the far end melts into it.
 function sceneBackground() {
   return fogColor.map((x) => x * 255);
@@ -395,7 +392,7 @@ function drawEffects(running) {
   for (let i = debris.length - 1; i >= 0; i--) {
     const d = debris[i];
     d.life -= dt;
-    if (d.life <= 0 || d.z > 680) { debris.splice(i, 1); continue; }
+    if (d.life <= 0 || d.z > BEAT_Z + 280) { debris.splice(i, 1); continue; }
     d.vy += 900 * dt;
     d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
     d.tilt += d.spin * dt;
@@ -413,7 +410,7 @@ function drawEffects(running) {
   for (let i = sparks.length - 1; i >= 0; i--) {
     const s = sparks[i];
     s.life -= dt;
-    if (s.life <= 0 || s.z > 680) { sparks.splice(i, 1); continue; }
+    if (s.life <= 0 || s.z > BEAT_Z + 280) { sparks.splice(i, 1); continue; }
     s.vy += 600 * dt;
     s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
     push();
