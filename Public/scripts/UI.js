@@ -42,6 +42,14 @@ function initUi() {
   $('results-ok').addEventListener('click', returnMenu);
   $('results-restart').addEventListener('click', () => { unlockAudio(); startMap(); });
 
+  // Phones show one menu panel at a time behind tabs; wide screens show all three and hide the tabs.
+  for (const tab of document.querySelectorAll('.tabs [role=tab]')) {
+    tab.addEventListener('click', () => {
+      $('menu').dataset.tab = tab.dataset.tab;
+      for (const t of document.querySelectorAll('.tabs [role=tab]')) t.setAttribute('aria-selected', String(t == tab));
+    });
+  }
+
   $('logout-button').addEventListener('click', () => {
     fetch('/api/logout', { method: 'POST' }).finally(() => { window.location.href = '/'; });
   });
@@ -63,7 +71,7 @@ function renderAccount() {
   $('login-link').hidden = loggedIn;
   $('account-name').hidden = !loggedIn;
   $('logout-button').hidden = !loggedIn;
-  if (loggedIn) $('account-name').textContent = 'Logged in as ' + userInfo.name;
+  if (loggedIn) $('account-name').textContent = userInfo.name;
 }
 
 let fuse = null;
@@ -138,9 +146,14 @@ function renderDifficulties() {
     button.addEventListener('click', () => selectDifficulty(diff.name));
     box.append(button);
   }
-  const stats = ['BPM ' + Math.round(song_infoDat['_beatsPerMinute'])];
+  const stats = [Math.round(song_infoDat['_beatsPerMinute']) + ' BPM'];
   if (beatmap) stats.push(beatmap['_notes'].length + ' notes');
-  $('song-stats').textContent = stats.join(' · ');
+  $('song-stats').replaceChildren(...stats.map((text) => {
+    const chip = document.createElement('span');
+    chip.className = 'chip';
+    chip.textContent = text;
+    return chip;
+  }));
 }
 
 // Per frame: show the right screen and copy changed numbers into the DOM.
@@ -160,7 +173,7 @@ function syncUi() {
       $('song-view').hidden = !started;
     });
     setIfChanged('preloaded', prld, (ready) => { $('start-button').hidden = !ready; $('loading-text').hidden = ready; });
-    if (!prld) setIfChanged('preloadPct', loadingPercent(), (pct) => { $('loading-text').textContent = 'Loading ' + pct + '%'; });
+    if (!prld) setIfChanged('preloadPct', loadingPercent(), (pct) => { $('loading-fill').style.width = pct + '%'; });
 
     const status = loading ? 'Loading ' + loadingPercent() + '%' : downloadingSong ? 'Downloading song…' : songError;
     setIfChanged('songStatus', status, (text) => { $('song-status').textContent = text; });
@@ -171,15 +184,23 @@ function syncUi() {
 
   const counting = inGame && intro;
   setIfChanged('countdown', counting ? 3 - Math.floor(intro_time) : 0, (n) => {
-    $('countdown').hidden = n <= 0;
-    $('countdown').textContent = n;
+    const el = $('countdown');
+    el.hidden = n <= 0;
+    el.textContent = n;
+    if (n > 0) el.animate([{ opacity: 0, transform: 'translate(-50%, -50%) scale(1.6)' }, { opacity: 1, transform: 'translate(-50%, -50%) scale(1)', offset: 0.25 }, { opacity: 0, transform: 'translate(-50%, -50%) scale(0.85)' }], { duration: 1000, easing: 'ease-out' });
   });
   setIfChanged('paused', inGame && !intro && (paused || !sp), (show) => { $('pause').hidden = !show; });
 
   if (inGame) {
     setIfChanged('combo', combo, (v) => { $('hud-combo').textContent = v; });
     setIfChanged('score', score, (v) => { $('hud-score').textContent = formatScore(v); });
-    setIfChanged('multi', comboMulti, (v) => { $('hud-multiplier').textContent = v; });
+    setIfChanged('multi', comboMulti, (v) => {
+      $('hud-multiplier').textContent = Math.max(v, 1);
+      $('hud-multiplier').parentElement.dataset.level = v;
+      if (v > 1) $('hud-multiplier').parentElement.animate([{ transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' });
+    });
+    const progress = songDuration ? Math.min(1, songTime() / songDuration) : 0;
+    setIfChanged('progress', Math.round(progress * 500), (v) => { $('hud-progress').style.transform = `scaleX(${v / 500})`; });
   }
 }
 
@@ -190,18 +211,25 @@ function loadingPercent() {
 function renderResults() {
   $('results-song').textContent = song_infoDat['_songName'];
   $('results-artist').textContent = song_infoDat['_songAuthorName'];
-  $('results-difficulty').textContent = 'Difficulty: ' + selected_difficulty;
+  $('results-difficulty').textContent = selected_difficulty;
   $('results-cuts').textContent = hit + ' / ' + noteCount;
   $('results-score').textContent = formatScore(score);
+  const accuracy = noteCount ? hit / noteCount : 0;
+  $('results-accuracy').textContent = Math.round(accuracy * 100) + '%';
+  $('results-grade').textContent = gradeFor(accuracy);
+  $('results-grade').dataset.grade = gradeFor(accuracy);
   $('results-best').textContent = '';
 }
+
+const gradeFor = (accuracy) => accuracy >= 0.95 ? 'S' : accuracy >= 0.85 ? 'A' : accuracy >= 0.7 ? 'B' : accuracy >= 0.5 ? 'C' : 'D';
 
 function renderLeaderboard() {
   const list = $('leaderboard-list');
   list.replaceChildren();
-  for (const e of leaderboardEntries.slice(0, 5)) {
+  for (const e of leaderboardEntries.slice(0, 10)) {
     const li = document.createElement('li');
     const name = document.createElement('span');
+    name.className = 'lb-name';
     name.textContent = e.name;
     const points = document.createElement('span');
     points.className = 'score-color';
@@ -253,43 +281,18 @@ function submitScore() {
 // Floating "+score" and "Miss" labels, reused from a small pool.
 const popupPool = [];
 
-function showPopup(text, x, color, outline) {
+function showPopup(text, x, y, color, miss) {
   const el = popupPool.pop() || document.createElement('div');
-  el.className = 'popup';
+  el.className = miss ? 'popup popup-miss' : 'popup';
   el.textContent = text;
   el.style.left = x + 'px';
-  el.style.color = color;
-  el.style.webkitTextStroke = '1px ' + outline;
+  el.style.top = y + 'px';
+  el.style.setProperty('--glow', color);
   $('popups').append(el);
-  el.animate([{ opacity: 1, transform: 'translate(-50%, 0)' }, { opacity: 0, transform: 'translate(-50%, -40px)' }], { duration: 600, easing: 'ease-out' })
+  el.animate([
+    { opacity: 0, transform: 'translate(-50%, -50%) scale(0.6)' },
+    { opacity: 1, transform: 'translate(-50%, -80%) scale(1.15)', offset: 0.2 },
+    { opacity: 0, transform: 'translate(-50%, -180%) scale(1)' },
+  ], { duration: 700, easing: 'cubic-bezier(.2,.8,.2,1)' })
     .onfinish = () => { el.remove(); popupPool.push(el); };
-}
-
-function platform() {
-  shininess(0);
-  push();
-  translate(0, -80, 80);
-  fill(40);
-  stroke(50);
-  push();
-  translate(0, 190, -2800);
-  box(290, 21, 6000);
-  pop();
-  push();
-  translate(-120, 530, 169);
-  box(50, 700, 65);
-  pop();
-  push();
-  translate(120, 530, 169);
-  box(50, 700, 65);
-  pop();
-  push();
-  translate(-120, 580, -700);
-  box(50, 800, 65);
-  pop();
-  push();
-  translate(120, 580, -700);
-  box(50, 800, 65);
-  pop();
-  pop();
 }

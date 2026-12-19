@@ -117,6 +117,7 @@ function displayMap() {
 
     block.display();
     block.collision();
+    if (block.hit && !block.missed) spawnCut(block);
     if (block.missed) {
       combo = 0;
       continue;
@@ -145,6 +146,7 @@ async function startMap() {
   resetStats();
   setEnvironmentSettings();
   generateNotes();
+  clearEffects();
   resetCamera();
   canvasState = GAME;
 }

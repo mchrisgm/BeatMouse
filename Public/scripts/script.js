@@ -1,17 +1,23 @@
 let mineModel;
-let blockModelDir;
-let blockModelCen;
 
 let userInfo;
 
 p5.disableFriendlyErrors = true;
 
-// The game was laid out for 1920x1080 with p5's old default camera. Keep that camera at
-// every window size, so hit zones and note distances are the same for everyone.
+// The camera sits where p5's old default put it for a 1080p window, so hit zones and note
+// distances are the same at every window size. Only the field of view changes with the screen.
 const DESIGN_EYE_Z = 540 / Math.tan(Math.PI / 6);
 
+// 55 degrees tall on landscape screens. Narrow (portrait) screens widen it just enough that the
+// four lanes, plus room to dodge, still fit across at the distance where notes are cut.
+function fieldOfView() {
+  const halfWidthNeeded = 230;
+  const cutDistance = DESIGN_EYE_Z - 300;
+  return Math.max(Math.PI * 55 / 180, 2 * Math.atan(halfWidthNeeded / (cutDistance * (width / height))));
+}
+
 function applyPerspective() {
-  perspective(Math.PI / 3, width / height, DESIGN_EYE_Z / 10, DESIGN_EYE_Z * 10);
+  perspective(fieldOfView(), width / height, 10, 12000);
 }
 
 function resetCamera() {
@@ -25,8 +31,6 @@ async function preload() {
   loadOptions();
 
   mineModel = loadModel('assets/mine.obj');
-  blockModelDir = loadModel('assets/block-directional.obj');
-  blockModelCen = loadModel('assets/block-center.obj');
 
   localStorage.removeItem('userData'); // old login data, the session is a cookie now
   const [me, list] = await Promise.all([
@@ -60,14 +64,14 @@ function setup() {
   };
 
   // Phones report 3x; drawing that many pixels in WebGL costs more frames than it is worth.
-  pixelDensity(Math.min(window.devicePixelRatio || 1, 2));
+  pixelDensity(Math.min(window.devicePixelRatio || 1, matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
   canvas = createCanvas(innerWidth, innerHeight, WEBGL);
   resetCamera();
-
-  smooth();
-  background(0);
+  initRenderer();
+  noStroke();
 
   fpsCounter = document.getElementById('fps');
+  fpsCounter.hidden = !new URLSearchParams(location.search).has('fps');
   resizeTrail();
   initUi();
   initTouchControls();
@@ -75,24 +79,12 @@ function setup() {
 }
 
 function draw() {
-  background(0);
+  background(5, 4, 13);
   player_movement();
 
-  if (frameCount % 30 == 0) fpsCounter.textContent = Math.round(frameRate());
+  if (frameCount % 30 == 0 && !fpsCounter.hidden) fpsCounter.textContent = Math.round(frameRate());
 
-  // The camera already scales with height; stretch x so the 16:9 layout fills wider or narrower windows.
-  scale((width / 1920) / (height / 1080), 1, 1);
-
-  pointLight(255, 255, 255, 0, 0, 800);
-
-  //Floor
-  push();
-  specularMaterial(10, 93, 171);
-  shininess(5);
-  translate(0, 200, 800);
-  rotateX(PI / 2);
-  plane(600, 650, 2, 2);
-  pop();
+  drawEnvironment();
 
   if (canvasState == GAME) {
     game();
@@ -100,8 +92,6 @@ function draw() {
     hideTrail();
   }
 
-  // The lanes are laid out for landscape; turning the phone mid-song pauses until it turns back.
-  if (canvasState == GAME && sp && isPortrait()) paused = true;
   keepAwake(canvasState == GAME);
 
   syncUi();
@@ -123,8 +113,8 @@ function game() {
     }
   }
 
-  platform();
   displayMap();
+  drawEffects(sp && !paused);
 
   if (canvasState != GAME) return; // the map can end inside displayMap
 
