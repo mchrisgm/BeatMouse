@@ -82,8 +82,6 @@ function generateNotes() {
 
 function resetStats() {
   combo = 0;
-  combos = [0];
-  missedNotes = 0;
   hit = 0;
   score = 0;
   intro = true;
@@ -120,10 +118,7 @@ function displayMap() {
     block.display();
     block.collision();
     if (block.missed) {
-      combos.push(combo);
       combo = 0;
-      if (block.type != 3) missedNotes += 1;
-      if (noFail) stopMusic();
       continue;
     }
     if (block.score > 0) {
@@ -133,11 +128,9 @@ function displayMap() {
     }
   }
 
-  if (displayObstacles) {
-    for (const obstacle of obstacles) {
-      obstacle.move(t);
-      if (obstacle.isVisible()) obstacle.display();
-    }
+  for (const obstacle of obstacles) {
+    obstacle.move(t);
+    if (obstacle.isVisible()) obstacle.display();
   }
 }
 

@@ -5,6 +5,7 @@ const asyncHandler = require('express-async-handler');
 
 const SESSION_COOKIE = 'bm_session';
 const STATE_COOKIE = 'bm_oauth_state';
+const NEXT_COOKIE = 'bm_login_next';
 const SESSION_DAYS = 30;
 
 function readCookie(req, name) {
@@ -14,6 +15,9 @@ function readCookie(req, name) {
   }
   return null;
 }
+
+// Only a path on this site, so a crafted link can't send the player elsewhere after login.
+const safeNext = (next) => (typeof next === 'string' && /^\/(?![/\\])\S*$/.test(next) ? next : '/');
 
 function avatarUrl(user) {
   if (!user.avatar) return null;
@@ -55,12 +59,15 @@ function createAuth({ oauth, jwtSecret, secureCookies, adminIds = [], log }) {
     if (!enabled) return res.status(503).send('Login is not configured on this server.');
     const state = crypto.randomBytes(16).toString('hex');
     res.cookie(STATE_COOKIE, state, { ...cookieOptions, maxAge: 10 * 60 * 1000 });
+    res.cookie(NEXT_COOKIE, safeNext(req.query.next), { ...cookieOptions, maxAge: 10 * 60 * 1000 });
     res.redirect(oauth.generateAuthUrl({ scope: ['identify'], state }));
   });
 
   router.get('/discord', asyncHandler(async (req, res) => {
     const expected = readCookie(req, STATE_COOKIE);
+    const next = safeNext(readCookie(req, NEXT_COOKIE));
     res.clearCookie(STATE_COOKIE, cookieOptions);
+    res.clearCookie(NEXT_COOKIE, cookieOptions);
     const { code, state } = req.query;
     if (!enabled || typeof code !== 'string' || typeof state !== 'string' || !expected || state !== expected) {
       return res.redirect('/?login=failed');
@@ -83,7 +90,7 @@ function createAuth({ oauth, jwtSecret, secureCookies, adminIds = [], log }) {
     });
     res.cookie(SESSION_COOKIE, session, { ...cookieOptions, maxAge: SESSION_DAYS * 24 * 60 * 60 * 1000 });
     log.info('user logged in', { userId: String(user.id) });
-    res.redirect('/');
+    res.redirect(next);
   }));
 
   router.get('/api/me', (req, res) => {
