@@ -2,7 +2,7 @@ entrypoint = "index.js"
 run = "npm start"
 
 hidden = [".config"]
-modules = ["nodejs-26"]
+modules = ["nodejs-22"]
 
 [interpreter]
 command = [
