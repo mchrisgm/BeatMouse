@@ -69,7 +69,6 @@ function setup() {
   resizeTrail();
   initUi();
 
-  stp = true;
 }
 
 function draw() {
@@ -123,11 +122,7 @@ function game() {
 
   if (sp && !paused) {
     if (!song_audio.isPlaying()) song_audio.play();
-    if (enableTrail) {
-      drawTrail();
-    } else {
-      hideTrail();
-    }
+    drawTrail();
   } else {
     if (song_audio.isPlaying()) song_audio.pause();
     hideTrail();
@@ -140,3 +135,11 @@ function keyPressed() {
     return false;
   }
 }
+
+// A hidden tab stops draw(), but the song keeps playing, so pause right away.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && canvasState == GAME && sp) {
+    paused = true;
+    if (song_audio.isPlaying()) song_audio.pause();
+  }
+});

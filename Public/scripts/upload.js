@@ -82,7 +82,7 @@ form.addEventListener("submit", async (event) => {
   } else if (!user) {
     statusText.textContent = "Log in with Discord to upload songs.";
     const link = document.createElement("a");
-    link.href = "/login";
+    link.href = "/login?next=/upload.html";
     link.textContent = " Log in";
     statusText.appendChild(link);
   } else if (!user.isAdmin) {

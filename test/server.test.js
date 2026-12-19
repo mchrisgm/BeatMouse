@@ -246,3 +246,29 @@ test('a failed scores read is a 503 and never overwrites the saved file', async 
   await s.submit({ song: 'Lone_Digger', difficulty: 'Expert', user: { id: '1', name: 'A' }, score: 1, hit: 1, notes: 1 });
   assert.deepEqual((await s.top('Lone_Digger', 'Expert')).map((e) => e.name), ['Old', 'A']);
 });
+
+test('a failed scores save is retried', async () => {
+  const flaky = fakeDropbox();
+  const realUpload = flaky.filesUpload;
+  let failures = 1;
+  flaky.filesUpload = async (args) => {
+    if (failures-- > 0) throw new Error('dropbox down');
+    return realUpload(args);
+  };
+  const s = createScores({ dbx: flaky, path: '/_beatmouse/scores.json', log: quiet, saveDelayMs: 0, retryDelayMs: 10 });
+  await s.submit({ song: 'Lone_Digger', difficulty: 'Expert', user: { id: '1', name: 'A' }, score: 1, hit: 1, notes: 1 });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await s.flush();
+  assert.equal(JSON.parse(flaky.files.get('/_beatmouse/scores.json'))['Lone_Digger/Expert'][0].name, 'A');
+});
+
+test('login returns to a page on this site and nowhere else', async () => {
+  const login = await fetch(`${base}/login?next=/upload.html`, { redirect: 'manual' });
+  assert.ok(login.headers.getSetCookie().some((c) => c.startsWith('bm_login_next=%2Fupload.html')));
+  const back = (next) => fetch(`${base}/discord?code=good&state=s1`, {
+    redirect: 'manual',
+    headers: { cookie: `bm_oauth_state=s1; bm_login_next=${encodeURIComponent(next)}` },
+  }).then((res) => res.headers.get('location'));
+  assert.equal(await back('/upload.html'), '/upload.html');
+  for (const bad of ['//evil.example', '/\\evil.example', 'https://evil.example', '/ x']) assert.equal(await back(bad), '/');
+});

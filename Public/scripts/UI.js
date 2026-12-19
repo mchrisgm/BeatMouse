@@ -66,10 +66,17 @@ function renderAccount() {
   if (loggedIn) $('account-name').textContent = 'Logged in as ' + userInfo.name;
 }
 
+let fuse = null;
+let fuseSongs = null;
+
 function filteredSongs() {
   const query = $('song-search').value.trim();
   if (!query) return songs;
-  return new Fuse(songs, { keys: ['name', 'meta.title', 'meta.artist'] }).search(query).map((r) => r.item);
+  if (fuseSongs !== songs) {
+    fuse = new Fuse(songs, { keys: ['name', 'meta.title', 'meta.artist'] });
+    fuseSongs = songs;
+  }
+  return fuse.search(query).map((r) => r.item);
 }
 
 function renderSongList() {
@@ -155,12 +162,10 @@ function syncUi() {
     setIfChanged('preloaded', prld, (ready) => { $('start-button').hidden = !ready; $('loading-text').hidden = ready; });
     if (!prld) setIfChanged('preloadPct', loadingPercent(), (pct) => { $('loading-text').textContent = 'Loading ' + pct + '%'; });
 
-    const status = loading ? 'Loading ' + loadingPercent() + '%' : downloadingSong ? 'Downloading song…' : '';
+    const status = loading ? 'Loading ' + loadingPercent() + '%' : downloadingSong ? 'Downloading song…' : songError;
     setIfChanged('songStatus', status, (text) => { $('song-status').textContent = text; });
-    setIfChanged('canPlay', Boolean(loaded && beatmap && !downloadingSong && !loading), (can) => {
-      $('play-button').disabled = !can;
-      $('play-button').textContent = selected_difficulty || !loaded ? 'Play' : 'Pick a difficulty';
-    });
+    setIfChanged('canPlay', Boolean(loaded && beatmap && !downloadingSong && !loading), (can) => { $('play-button').disabled = !can; });
+    setIfChanged('playLabel', selected_difficulty || !loaded ? 'Play' : 'Pick a difficulty', (label) => { $('play-button').textContent = label; });
     refreshLeaderboard(false);
   }
 

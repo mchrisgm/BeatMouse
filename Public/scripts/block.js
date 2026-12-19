@@ -32,7 +32,7 @@ class Block {
     this.pos = createVector(
       indexs[this.lineIndex], 
       layers[this.lineLayer], 
-      (-(this.time / beatLength) * 100 * this.size * 100)+300
+      300 - (this.time * 60 / bpm) * noteSpeed
     );
     
     this.z0 = this.pos.z;
@@ -117,7 +117,7 @@ class Block {
       model(this.model);
       pop();
       translate(0, 0, (this.size / 2) - 10);
-      if (cam.centerZ - this.pos.z < -100 && hitIndicator) {
+      if (cam.centerZ - this.pos.z < -100) {
         fill(255, 119, 41);
       } else {
         fill(255);
@@ -171,63 +171,68 @@ class Block {
         let downY = v.y - projectionSizeY - hitboxOffsetB;
         let centerY = (downY + upY) / 2;
 
+        // A fast swipe can jump over the box between two frames, so test the whole segment.
+        let swipe = swipePointInBox(pmouseX, pmouseY, mouseX, mouseY,
+          Math.min(leftX, rightX), Math.max(leftX, rightX), Math.min(downY, upY), Math.max(downY, upY));
+        let mx = swipe.x, my = swipe.y;
+
         function slicePoint(cut) {
           let point = 0;
           switch (cut) {
             case 0:
-              if (mouseX > centerX) {
-                point = map(mouseX, centerX, rightX, 30, 0);
+              if (mx > centerX) {
+                point = map(mx, centerX, rightX, 30, 0);
               } else {
-                point = map(mouseX, centerX, leftX, 30, 0);
+                point = map(mx, centerX, leftX, 30, 0);
               }
               break;
             case 1:
-              if (mouseX > centerX) {
-                point = map(mouseX, centerX, rightX, 30, 0);
+              if (mx > centerX) {
+                point = map(mx, centerX, rightX, 30, 0);
               } else {
-                point = map(mouseX, centerX, leftX, 30, 0);
+                point = map(mx, centerX, leftX, 30, 0);
               }
               break;
             case 2:
-              if (mouseY > centerY) {
-                point = map(mouseY, centerY, upY, 30, 0);
+              if (my > centerY) {
+                point = map(my, centerY, upY, 30, 0);
               } else {
-                point = map(mouseY, centerY, downY, 30, 0);
+                point = map(my, centerY, downY, 30, 0);
               }
               break;
             case 3:
-              if (mouseY > centerY) {
-                point = map(mouseY, centerY, upY, 30, 0);
+              if (my > centerY) {
+                point = map(my, centerY, upY, 30, 0);
               } else {
-                point = map(mouseY, centerY, downY, 30, 0);
+                point = map(my, centerY, downY, 30, 0);
               }
               break;
             case 4:
-              if (mouseX < rightX && mouseY > (centerY + downY) / 2) {
-                point = map(mouseX, rightX, centerX, 30, 0);
+              if (mx < rightX && my > (centerY + downY) / 2) {
+                point = map(mx, rightX, centerX, 30, 0);
               } else {
-                point = map(mouseY, downY, centerY, 30, 0);
+                point = map(my, downY, centerY, 30, 0);
               }
               break;
             case 5:
-              if (mouseX > leftX / 2 && mouseY > (centerY + downY) / 2) {
-                point = map(mouseX, leftX, centerX, 30, 0);
+              if (mx > leftX / 2 && my > (centerY + downY) / 2) {
+                point = map(mx, leftX, centerX, 30, 0);
               } else {
-                point = map(mouseY, downY, centerY, 30, 0);
+                point = map(my, downY, centerY, 30, 0);
               }
               break;
             case 6:
-              if (mouseX < rightX / 2 && mouseY < (centerY + upY) / 2) {
-                point = map(mouseX, rightX, centerX, 30, 0);
+              if (mx < rightX / 2 && my < (centerY + upY) / 2) {
+                point = map(mx, rightX, centerX, 30, 0);
               } else {
-                point = map(mouseY, upY, centerY, 30, 0);
+                point = map(my, upY, centerY, 30, 0);
               }
               break;
             case 7:
-              if (mouseX > leftX && mouseY < (centerY + upY) / 2) {
-                point = map(mouseX, leftX, centerX, 30, 0);
+              if (mx > leftX && my < (centerY + upY) / 2) {
+                point = map(mx, leftX, centerX, 30, 0);
               } else {
-                point = map(mouseY, upY, centerY, 30, 0);
+                point = map(my, upY, centerY, 30, 0);
               }
               break;
           }
@@ -240,8 +245,8 @@ class Block {
         let minSOffset = 0;
         let maxSOffset = 8000;
 
-        if (mouseX > leftX && mouseX < rightX) {
-          if (mouseY > downY && mouseY < upY) {
+        if (mx > leftX && mx < rightX) {
+          if (my > downY && my < upY) {
             if (this.cutDirection == 0) {
               if (h.heading() > -PI / 2 - PI / 4 && h.heading() < -PI / 4) {
                 this.hit = true;

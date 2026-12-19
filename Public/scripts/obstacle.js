@@ -24,7 +24,7 @@ class Obstacle {
     this.pos = createVector(
       0,
       this.crh,
-      -(this.time / beatLength) * 100 * 35 * 100
+      -(this.time * 60 / bpm) * noteSpeed
     );
 
 
@@ -53,7 +53,7 @@ class Obstacle {
     
     this.pos.z+=300;
     this.z0 = this.pos.z;
-    this.length = (this.duration / beatLength) * 100 * 35 * 100;
+    this.length = (this.duration * 60 / bpm) * noteSpeed;
 
   }
 
@@ -83,9 +83,9 @@ class Obstacle {
 
     push();
 
-    translate(this.pos.x, this.pos.y, this.pos.z+(-(this.duration / beatLength) * 100 * 35 * 100 )/4);
+    translate(this.pos.x, this.pos.y, this.pos.z - this.length / 4);
 
-    box(this.size*this.width, this.h, (-(this.duration / beatLength) * 100 * 35 * 100 )/2);
+    box(this.size*this.width, this.h, -this.length / 2);
 
     pop();
 

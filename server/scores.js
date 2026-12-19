@@ -3,7 +3,7 @@ const MAX_POINTS_PER_NOTE = 130 * 8; // best cut (100 swing + 30 accuracy) at th
 
 // shortcut: leaderboards live in one JSON file in Dropbox, written by one server process.
 // Last write wins, so move to a real database before running more than one instance.
-function createScores({ dbx, path, log, saveDelayMs = 2000 }) {
+function createScores({ dbx, path, log, saveDelayMs = 2000, retryDelayMs = 30000 }) {
   let boards = {};
   let saveTimer = null;
   let saving = Promise.resolve();
@@ -36,13 +36,16 @@ function createScores({ dbx, path, log, saveDelayMs = 2000 }) {
     const contents = JSON.stringify(boards);
     saving = saving
       .then(() => dbx.filesUpload({ path, contents, mode: { '.tag': 'overwrite' } }))
-      .catch((err) => log.error('could not save scores', { error: err.message }));
+      .catch((err) => {
+        log.error('could not save scores, will retry', { error: err.message });
+        scheduleSave(retryDelayMs);
+      });
     return saving;
   }
 
-  function scheduleSave() {
+  function scheduleSave(delay = saveDelayMs) {
     if (saveTimer) return;
-    saveTimer = setTimeout(() => { saveTimer = null; save(); }, saveDelayMs);
+    saveTimer = setTimeout(() => { saveTimer = null; save(); }, delay);
   }
 
   async function flush() {

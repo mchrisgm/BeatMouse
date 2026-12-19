@@ -61,3 +61,22 @@ function screenPosition(v) {
   const w = mvp[3] * v.x + mvp[7] * v.y + mvp[11] * v.z + mvp[15];
   return createVector((0.5 * x / w) * width, (-0.5 * y / w) * height, 0);
 }
+
+// Where the swipe from (x0,y0) to (x1,y1) is inside the box: the current point if it is inside,
+// else the middle of the part of the segment that crosses the box (Liang-Barsky clip),
+// else the current point (which is outside, so it misses).
+function swipePointInBox(x0, y0, x1, y1, left, right, top, bottom) {
+  const inside = (x, y) => x > left && x < right && y > top && y < bottom;
+  if (inside(x1, y1)) return { x: x1, y: y1 };
+  const dx = x1 - x0, dy = y1 - y0;
+  let t0 = 0, t1 = 1;
+  const edges = [[-dx, x0 - left], [dx, right - x0], [-dy, y0 - top], [dy, bottom - y0]];
+  for (const [p, q] of edges) {
+    if (p === 0) { if (q <= 0) return { x: x1, y: y1 }; continue; }
+    const r = q / p;
+    if (p < 0) t0 = Math.max(t0, r); else t1 = Math.min(t1, r);
+    if (t0 >= t1) return { x: x1, y: y1 };
+  }
+  const t = (t0 + t1) / 2;
+  return { x: x0 + t * dx, y: y0 + t * dy };
+}

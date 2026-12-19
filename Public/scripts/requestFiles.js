@@ -56,31 +56,37 @@ document.getElementById("file-selector").addEventListener("change", async () => 
     await loadSong();
   } catch (e) {
     console.error("Could not open that song zip", e);
+    songError = "That zip can't be read. Pick another one.";
   }
 });
 
 async function loadSong(sng) {
   loading = true;
   loaded = false;
+  songError = "";
+  try {
+    await readSong(sng);
+  } catch (e) {
+    console.error("Could not read this song", e);
+    songError = "This song can't be read. Pick another one.";
+    loading = false;
+  }
+}
 
+async function readSong(sng) {
   if (sng) {
-    try {
-      songFiles = await getSong(sng);
-      customSong = false;
-    } catch (e) {
-      console.error(e);
-      loading = false;
-      return;
-    }
+    songFiles = await getSong(sng);
+    customSong = false;
   }
 
   const infoName = [...songFiles.keys()].find((f) => f.toLowerCase() == "info.dat");
+  if (!infoName) throw new Error("The song has no Info.dat");
   song_infoDat = JSON.parse(await songFiles.get(infoName).text());
 
   difficulties = [];
   beatmap = null;
   selected_difficulty = null;
-  for (const mapset of song_infoDat["_difficultyBeatmapSets"]) {
+  for (const mapset of song_infoDat["_difficultyBeatmapSets"] || []) {
     if (mapset["_beatmapCharacteristicName"] != "OneSaber") continue;
     for (const diff of mapset["_difficultyBeatmaps"]) {
       difficulties.push({ name: diff["_difficulty"], file: diff["_beatmapFilename"] });
@@ -99,7 +105,14 @@ async function loadSong(sng) {
 async function selectDifficulty(name) {
   const diff = difficulties.find((d) => d.name == name);
   if (!diff) return;
-  beatmap = JSON.parse(await songFiles.get(diff.file).text());
+  try {
+    beatmap = JSON.parse(await songFiles.get(diff.file).text());
+  } catch (e) {
+    console.error("Could not read this difficulty", e);
+    songError = "This difficulty can't be read. Pick another one.";
+    return;
+  }
+  songError = "";
   selected_difficulty = name;
   options["song_Difficulty"] = name;
   saveOptions();
@@ -122,8 +135,6 @@ async function loadAudio(sng) {
     downloadingSong = false;
   }
   songDuration = song_audio.duration();
-  beatLength = songDuration * (bpm / 60);
-  noteSpeed = 350000 / songDuration; // world units per second, same speed as before
   song_audio.setVolume(options.song_Volume.value / 100);
   song_audio.onended(stopMusic);
 }
