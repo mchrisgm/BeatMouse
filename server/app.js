@@ -29,7 +29,7 @@ function createApp({ catalog, scores, dbx, oauth, jwtSecret, secureCookies = fal
         'script-src': ["'self'", 'https://cdnjs.cloudflare.com', 'https://cdn.jsdelivr.net'],
         'img-src': ["'self'", 'data:', 'blob:', 'https://cdn.discordapp.com'],
         'media-src': ["'self'", 'blob:'],
-        'connect-src': ["'self'", 'blob:'],
+        'connect-src': ["'self'", 'blob:', 'https://cdn.jsdelivr.net'], // the service worker caches the CDN scripts
         'upgrade-insecure-requests': secureCookies ? [] : null,
       },
     },

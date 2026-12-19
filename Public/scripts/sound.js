@@ -2,9 +2,10 @@
 // so notes can be placed from the song's playback time instead of counting frames.
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 
-// Browsers start the context suspended until the player clicks something.
+// Browsers start the context suspended until the player clicks something. iOS also
+// "interrupts" it after a call or a trip to the home screen; only a tap brings it back.
 function unlockAudio() {
-  if (audioCtx.state === 'suspended') audioCtx.resume();
+  if (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted') audioCtx.resume();
 }
 
 async function decodeAudio(blob) {

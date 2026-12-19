@@ -4,9 +4,16 @@
 <head>
   <meta charset="UTF-8">
   <title>BeatMouse</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0f0f0f">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="BeatMouse">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" type="text/css" href="styles/style.css">
   <link rel="icon" href="favicon.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 </head>
 
 <body class="unselectable">
@@ -29,7 +36,8 @@
             <input type="range" id="slice-volume" min="0" max="100">
             <output id="slice-volume-value" for="slice-volume"></output>
           </label>
-          <p class="hint">Space pauses. W/S tilts, A/D and Shift move the camera.</p>
+          <p class="hint mouse-only">Space pauses. W/S tilts, A/D and Shift move the camera.</p>
+          <p class="hint touch-only">Swipe through the blocks to slice. The stick in the corner moves you, the button at the top pauses.</p>
         </section>
 
         <section class="panel main" aria-label="Songs">
@@ -42,7 +50,7 @@
             <div class="song-column">
               <input type="search" id="song-search" placeholder="Search songs" aria-label="Search songs" autocomplete="off">
               <ul id="song-list" class="song-list"></ul>
-              <button id="custom-song" class="link-button">Play a song zip from your computer</button>
+              <button id="custom-song" class="link-button">Play a song zip from your device</button>
             </div>
 
             <div id="song-info" class="song-info" aria-live="polite">
@@ -70,7 +78,7 @@
       </div>
     </section>
 
-    <section id="hud" class="hud" hidden aria-hidden="true">
+    <section id="hud" class="hud" hidden>
       <div class="hud-left">
         <span class="hud-label">Combo</span>
         <span id="hud-combo" class="hud-big">0</span>
@@ -78,6 +86,12 @@
       </div>
       <div class="hud-right">
         <span class="hud-x">x</span><span id="hud-multiplier" class="hud-multiplier">0</span>
+      </div>
+      <button id="pause-button" class="pause-button touch-control" aria-label="Pause">
+        <span aria-hidden="true"></span><span aria-hidden="true"></span>
+      </button>
+      <div id="joystick" class="joystick touch-control touch-only" aria-hidden="true">
+        <div id="joystick-knob" class="joystick-knob"></div>
       </div>
     </section>
 
@@ -111,6 +125,11 @@
     <div id="popups" aria-hidden="true"></div>
   </div>
 
+  <div id="rotate" class="rotate" aria-live="polite">
+    <div class="rotate-phone" aria-hidden="true"></div>
+    <p>Turn your phone sideways to play</p>
+  </div>
+
   <p id="fps" aria-hidden="true"></p>
   <input type="file" id="file-selector" accept=".zip" hidden>
 
@@ -125,6 +144,7 @@
   <script src="scripts/options.js"></script>
   <script src="scripts/environments.js"></script>
   <script src="scripts/UI.js"></script>
+  <script src="scripts/touch.js"></script>
   <script src="scripts/jszip.js"></script>
   <script src="scripts/requestFiles.js"></script>
   <script src="scripts/block.js"></script>

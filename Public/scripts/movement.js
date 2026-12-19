@@ -1,4 +1,14 @@
+// Moves the camera toward where the joystick points: left/right like A/D, down crouches like Shift, up rises.
+function joystick_movement() {
+  const step = (from, to) => from + Math.max(-5, Math.min(5, to - from));
+  const inGame = canvasState == GAME;
+  const x = inGame ? joystick.x * 50 : 0;
+  const y = inGame ? joystick.y * (joystick.y > 0 ? 50 : 25) : 0;
+  cam.setPosition(step(cam.eyeX, x), step(cam.eyeY, y), cam.eyeZ);
+}
+
 function player_movement() {
+  if (isTouch()) return joystick_movement();
   if (!isTyping()) {
     if (keycodeIsDown('ShiftLeft')) { //Shift
     if (cam.eyeY < 50) {
