@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <title>BeatMouse</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#0f0f0f">
+  <meta name="theme-color" content="#05040d">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -20,76 +20,107 @@
   <canvas id="trail"></canvas>
 
   <div id="ui">
-    <section id="menu" class="screen">
-      <h1 class="logo"><span class="logo-beat">Beat</span><span class="logo-mouse">Mouse</span></h1>
-
-      <div class="panels">
-        <section class="panel side side-left" aria-labelledby="settings-title">
-          <h2 id="settings-title">Settings</h2>
-          <label class="setting">
-            <span>Song volume</span>
-            <input type="range" id="song-volume" min="0" max="100">
-            <output id="song-volume-value" for="song-volume"></output>
-          </label>
-          <label class="setting">
-            <span>Slice volume</span>
-            <input type="range" id="slice-volume" min="0" max="100">
-            <output id="slice-volume-value" for="slice-volume"></output>
-          </label>
-          <p class="hint mouse-only">Space pauses. W/S tilts, A/D and Shift move the camera.</p>
-          <p class="hint touch-only">Swipe through the blocks to slice. The stick in the corner moves you, the button at the top pauses.</p>
-        </section>
-
-        <section class="panel main" aria-label="Songs">
-          <div id="start-view" class="start-view">
-            <p id="loading-text" class="big-text" aria-live="polite">Loading</p>
-            <button id="start-button" class="big-button" hidden>Start</button>
+    <section id="menu" class="screen menu" data-tab="songs">
+      <div id="start-view" class="title-screen">
+        <h1 class="logo"><span class="logo-beat">Beat</span><span class="logo-mouse">Mouse</span></h1>
+        <p class="tagline">Slice to the beat</p>
+        <div class="start-slot">
+          <div id="loading-text" class="loading" aria-live="polite">
+            <span class="loading-label">Loading</span>
+            <span class="loading-bar"><span id="loading-fill"></span></span>
           </div>
+          <button id="start-button" class="btn btn-primary btn-xl" hidden>
+            <span class="mouse-only">Click to start</span><span class="touch-only">Tap to start</span>
+          </button>
+        </div>
+      </div>
 
-          <div id="song-view" class="song-view" hidden>
+      <div id="song-view" class="browser" hidden>
+        <header class="topbar">
+          <h1 class="logo logo-small"><span class="logo-beat">Beat</span><span class="logo-mouse">Mouse</span></h1>
+          <nav class="tabs" role="tablist" aria-label="Menu sections">
+            <button role="tab" data-tab="songs" aria-selected="true">Songs</button>
+            <button role="tab" data-tab="scores" aria-selected="false">Scores</button>
+            <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
+          </nav>
+          <div class="account">
+            <a id="login-link" class="btn btn-ghost btn-sm" href="/login" hidden>Log in with Discord</a>
+            <span id="account-name" class="account-name" hidden></span>
+            <button id="logout-button" class="btn btn-ghost btn-sm" hidden>Log out</button>
+          </div>
+        </header>
+
+        <div class="panels">
+          <section class="panel panel-settings" data-panel="settings" aria-labelledby="settings-title">
+            <h2 id="settings-title" class="panel-title">Settings</h2>
+            <label class="setting">
+              <span class="setting-row"><span>Music volume</span><output id="song-volume-value" for="song-volume"></output></span>
+              <input type="range" id="song-volume" min="0" max="100">
+            </label>
+            <label class="setting">
+              <span class="setting-row"><span>Slice volume</span><output id="slice-volume-value" for="slice-volume"></output></span>
+              <input type="range" id="slice-volume" min="0" max="100">
+            </label>
+            <h3 class="panel-subtitle">How to play</h3>
+            <ul class="howto mouse-only">
+              <li>Swing the mouse through each block in the arrow's direction.</li>
+              <li><kbd>Space</kbd> pauses. <kbd>A</kbd> <kbd>D</kbd> dodge, <kbd>Shift</kbd> ducks, <kbd>W</kbd> <kbd>S</kbd> tilt.</li>
+            </ul>
+            <ul class="howto touch-only">
+              <li>Swipe through each block in the arrow's direction.</li>
+              <li>The stick in the corner moves you. The button at the top pauses.</li>
+            </ul>
+          </section>
+
+          <section class="panel panel-songs" data-panel="songs" aria-label="Songs">
             <div class="song-column">
-              <input type="search" id="song-search" placeholder="Search songs" aria-label="Search songs" autocomplete="off">
+              <div class="search">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <input type="search" id="song-search" placeholder="Search songs or artists" aria-label="Search songs" autocomplete="off">
+              </div>
               <ul id="song-list" class="song-list"></ul>
-              <button id="custom-song" class="link-button">Play a song zip from your device</button>
+              <button id="custom-song" class="btn btn-ghost btn-sm btn-block">Play a song zip from your device</button>
             </div>
 
             <div id="song-info" class="song-info" aria-live="polite">
-              <img id="song-cover" class="cover" alt="">
-              <h3 id="song-title"></h3>
-              <p id="song-artist" class="muted"></p>
-              <p id="song-stats"></p>
+              <div class="song-card">
+                <img id="song-cover" class="cover" alt="">
+                <div class="song-meta">
+                  <h3 id="song-title"></h3>
+                  <p id="song-artist" class="muted"></p>
+                  <p id="song-stats" class="chips"></p>
+                </div>
+              </div>
               <div id="difficulty-list" class="difficulties" role="group" aria-label="Difficulty"></div>
-              <button id="play-button" class="big-button">Play</button>
-              <p id="song-status" class="muted"></p>
+              <button id="play-button" class="btn btn-primary btn-lg btn-block">Play</button>
+              <p id="song-status" class="status"></p>
             </div>
-          </div>
-        </section>
+          </section>
 
-        <section class="panel side side-right" aria-labelledby="leaderboard-title">
-          <h2 id="leaderboard-title">Leaderboard</h2>
-          <ol id="leaderboard-list" class="leaderboard"></ol>
-          <p id="leaderboard-empty" class="muted"></p>
-          <div class="account">
-            <a id="login-link" class="big-button small" href="/login" hidden>Log in with Discord</a>
-            <p id="account-name" hidden></p>
-            <button id="logout-button" class="link-button" hidden>Log out</button>
-          </div>
-        </section>
+          <section class="panel panel-scores" data-panel="scores" aria-labelledby="leaderboard-title">
+            <h2 id="leaderboard-title" class="panel-title">Leaderboard</h2>
+            <ol id="leaderboard-list" class="leaderboard"></ol>
+            <p id="leaderboard-empty" class="muted empty"></p>
+          </section>
+        </div>
       </div>
     </section>
 
     <section id="hud" class="hud" hidden>
-      <div class="hud-left">
-        <span class="hud-label">Combo</span>
-        <span id="hud-combo" class="hud-big">0</span>
-        <span id="hud-score" class="hud-score">0</span>
+      <div class="hud-progress" aria-hidden="true"><span id="hud-progress"></span></div>
+      <div class="hud-top">
+        <div class="hud-score-block">
+          <span class="hud-label">Score</span>
+          <span id="hud-score" class="hud-score">0</span>
+          <span class="hud-combo-line"><span id="hud-combo" class="hud-combo">0</span> <span class="hud-label">combo</span></span>
+        </div>
+        <div class="hud-right">
+          <div class="hud-multi" aria-label="Multiplier"><span class="hud-x">×</span><span id="hud-multiplier">0</span></div>
+          <button id="pause-button" class="pause-button touch-control" aria-label="Pause">
+            <span aria-hidden="true"></span><span aria-hidden="true"></span>
+          </button>
+        </div>
       </div>
-      <div class="hud-right">
-        <span class="hud-x">x</span><span id="hud-multiplier" class="hud-multiplier">0</span>
-      </div>
-      <button id="pause-button" class="pause-button touch-control" aria-label="Pause">
-        <span aria-hidden="true"></span><span aria-hidden="true"></span>
-      </button>
       <div id="joystick" class="joystick touch-control touch-only" aria-hidden="true">
         <div id="joystick-knob" class="joystick-knob"></div>
       </div>
@@ -97,40 +128,40 @@
 
     <p id="countdown" class="countdown" hidden aria-live="assertive"></p>
 
-    <section id="pause" class="screen overlay-panel" hidden aria-labelledby="pause-title">
-      <h2 id="pause-title" class="accent">Paused</h2>
-      <div class="button-row">
-        <button id="pause-menu">Main menu</button>
-        <button id="pause-restart">Restart</button>
-        <button id="pause-continue" class="primary">Continue</button>
+    <section id="pause" class="screen overlay" hidden aria-labelledby="pause-title">
+      <div class="card">
+        <h2 id="pause-title" class="card-title">Paused</h2>
+        <div class="button-stack">
+          <button id="pause-continue" class="btn btn-primary btn-lg">Continue</button>
+          <button id="pause-restart" class="btn btn-ghost">Restart</button>
+          <button id="pause-menu" class="btn btn-ghost">Main menu</button>
+        </div>
       </div>
     </section>
 
-    <section id="results" class="screen overlay-panel wide" hidden aria-labelledby="results-title">
-      <h2 id="results-title" class="accent">Level finished</h2>
-      <p id="results-song" class="big-text"></p>
-      <p id="results-artist" class="muted"></p>
-      <p id="results-difficulty"></p>
-      <div class="results-stats">
-        <div><span class="hud-label">Good cuts</span><span id="results-cuts" class="hud-big"></span></div>
-        <div><span class="hud-label">Score</span><span id="results-score" class="hud-big score-color"></span></div>
-      </div>
-      <p id="results-best" class="muted"></p>
-      <div class="button-row">
-        <button id="results-restart">Restart</button>
-        <button id="results-ok" class="primary">OK</button>
+    <section id="results" class="screen overlay" hidden aria-labelledby="results-title">
+      <div class="card card-wide">
+        <h2 id="results-title" class="card-kicker">Level cleared</h2>
+        <div id="results-grade" class="grade"></div>
+        <p id="results-song" class="results-song"></p>
+        <p class="muted"><span id="results-artist"></span> · <span id="results-difficulty"></span></p>
+        <div class="results-stats">
+          <div><span class="hud-label">Score</span><span id="results-score" class="stat score-color"></span></div>
+          <div><span class="hud-label">Good cuts</span><span id="results-cuts" class="stat"></span></div>
+          <div><span class="hud-label">Accuracy</span><span id="results-accuracy" class="stat"></span></div>
+        </div>
+        <p id="results-best" class="muted"></p>
+        <div class="button-row">
+          <button id="results-restart" class="btn btn-ghost">Play again</button>
+          <button id="results-ok" class="btn btn-primary">Continue</button>
+        </div>
       </div>
     </section>
 
     <div id="popups" aria-hidden="true"></div>
   </div>
 
-  <div id="rotate" class="rotate" aria-live="polite">
-    <div class="rotate-phone" aria-hidden="true"></div>
-    <p>Turn your phone sideways to play</p>
-  </div>
-
-  <p id="fps" aria-hidden="true"></p>
+  <p id="fps" aria-hidden="true" hidden></p>
   <input type="file" id="file-selector" accept=".zip" hidden>
 
   <script src="https://cdn.jsdelivr.net/npm/p5@1.11.13/lib/p5.min.js" integrity="sha384-+4pFSzqrHIcjFoiZQ8s1jUHqNylTGybto+iELDyMA+UQ0UhpTH0B92zF4Bg0mawP" crossorigin="anonymous"></script>
@@ -147,6 +178,7 @@
   <script src="scripts/touch.js"></script>
   <script src="scripts/jszip.js"></script>
   <script src="scripts/requestFiles.js"></script>
+  <script src="scripts/render.js"></script>
   <script src="scripts/block.js"></script>
   <script src="scripts/obstacle.js"></script>
   <script src="scripts/script.js"></script>

@@ -94,7 +94,8 @@ async function readSong(sng) {
   }
 
   bpm = song_infoDat["_beatsPerMinute"];
-  const saved = difficulties.find((d) => d.name == options["song_Difficulty"]);
+  // The last difficulty played, else the easiest one, so Play is ready straight away.
+  const saved = difficulties.find((d) => d.name == options["song_Difficulty"]) || difficulties[0];
   if (saved) await selectDifficulty(saved.name);
 
   loading = false;
