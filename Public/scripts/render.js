@@ -75,11 +75,11 @@ function initRenderer() {
   arrowMesh = buildGeometry(() => {
     beginShape(TRIANGLES);
     normal(0, 0, 1);
-    // A wide chevron pointing at -y (up on screen); Block rotates it to the cut direction.
-    vertex(-0.62, 0.18, 0); vertex(0, -0.42, 0); vertex(0, -0.06, 0);
-    vertex(0.62, 0.18, 0); vertex(0, -0.06, 0); vertex(0, -0.42, 0);
-    vertex(-0.62, 0.18, 0); vertex(0, -0.06, 0); vertex(-0.36, 0.42, 0);
-    vertex(0.62, 0.18, 0); vertex(0.36, 0.42, 0); vertex(0, -0.06, 0);
+    // A wide, flat wedge for an "up" cut: a bar near the bottom edge with a short point aiming
+    // up (-y). Block rotates it to the cut direction, so it always sits on the side you swing from.
+    vertex(-0.7, 0.62, 0); vertex(0.7, 0.62, 0); vertex(0.7, 0.5, 0);
+    vertex(-0.7, 0.62, 0); vertex(0.7, 0.5, 0); vertex(-0.7, 0.5, 0);
+    vertex(-0.7, 0.5, 0); vertex(0.7, 0.5, 0); vertex(0, 0.18, 0);
     endShape();
   });
   dotMesh = buildGeometry(() => {
