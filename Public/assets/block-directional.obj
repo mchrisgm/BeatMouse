@@ -1,6 +1,5 @@
 # Blender v2.79 (sub 0) OBJ File: 'final-d.blend'
 # www.blender.org
-mtllib block-directional.mtl
 o Cube
 v 0.000000 -0.000000 0.500000
 v 0.000000 1.000000 0.000000

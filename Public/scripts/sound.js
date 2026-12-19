@@ -1,94 +1,96 @@
-// Gets a sound file and stores it into memory so we can reuse it.
-// In other words, we don't have to retreive this file multiple times.
+// All game audio goes through one Web Audio context. Its clock is sample-accurate,
+// so notes can be placed from the song's playback time instead of counting frames.
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 
-const getSoundFile = (filename, progressCallback) => {
-  return new Promise((resolve, reject) => {
-    const req = new XMLHttpRequest();
-    req.responseType = 'blob';
-    req.open('GET', filename);
-
-    req.addEventListener('load', () => {
-      resolve(URL.createObjectURL(req.response));
-    });
-
-    req.addEventListener('progress', progressCallback);
-    req.addEventListener('error', reject);
-
-    req.send();
-  });
+// Browsers start the context suspended until the player clicks something.
+function unlockAudio() {
+  if (audioCtx.state === 'suspended') audioCtx.resume();
 }
 
-class Sound {
-  audio; // HTMLAudioElement
-  active = false; // Boolean
-  endCallback; // Function
+async function decodeAudio(blob) {
+  return audioCtx.decodeAudioData(await blob.arrayBuffer());
+}
 
-  constructor(fileURL) {
-    this.audio = document.createElement('audio');
-    this.audio.pause();
-    this.audio.src = fileURL;
+async function loadSoundBuffer(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Could not load ${url} (${res.status})`);
+  return decodeAudio(await res.blob());
+}
 
-    this.audio.onended = () => {
-      if (this.endCallback) this.endCallback();
-      this.destruct();
-    }
-  }
-
-  destruct() {
-    this.audio.remove();
-  }
-
-  waitUntilLoaded() {
-    return new Promise(resolve => {
-      if (this.audio.duration > 0) {
-        resolve();
-        return;
-      }
-
-      this.audio.oncanplay = resolve;
-    });
+// A decoded song that can be played, paused and resumed.
+class Track {
+  constructor(buffer) {
+    this.buffer = buffer;
+    this.gain = audioCtx.createGain();
+    this.gain.connect(audioCtx.destination);
+    this.source = null;
+    this.offset = 0;
+    this.startedAt = 0;
+    this.endCallback = null;
   }
 
   play() {
-    this.active = true;
-    this.audio.play();
+    if (this.source) return;
+    unlockAudio();
+    const source = audioCtx.createBufferSource();
+    source.buffer = this.buffer;
+    source.connect(this.gain);
+    source.onended = () => {
+      if (this.source !== source) return;
+      this.source = null;
+      this.offset = 0;
+      if (this.endCallback) this.endCallback();
+    };
+    source.start(0, this.offset);
+    this.startedAt = audioCtx.currentTime - this.offset;
+    this.source = source;
   }
 
   pause() {
-    this.audio.pause();
-  }
-
-  time() {
-    return this.audio.currentTime;
-  }
-
-  duration() {
-    return this.audio.duration;
-  }
-
-  setVolume(newVolume) {
-    this.audio.volume = newVolume;
-  }
-
-  seek(seconds) {
-    this.audio.currentTime = seconds;
+    if (!this.source) return;
+    this.offset = this.time();
+    const source = this.source;
+    this.source = null;
+    source.onended = null;
+    source.stop();
   }
 
   stop() {
     this.pause();
-    this.seek(0);
-    this.active = false;
+    this.offset = 0;
+  }
+
+  // Seconds into the song.
+  time() {
+    return this.source ? Math.min(audioCtx.currentTime - this.startedAt, this.buffer.duration) : this.offset;
+  }
+
+  duration() {
+    return this.buffer.duration;
+  }
+
+  setVolume(volume) {
+    this.gain.gain.value = volume;
   }
 
   isPlaying() {
-    return !this.audio.paused;
-  }
-
-  isPaused() {
-    return !this.active;
+    return Boolean(this.source);
   }
 
   onended(callback) {
     this.endCallback = callback;
   }
-};
+}
+
+let sliceBuffer = null;
+
+function playSlice() {
+  const volume = options.slice_Volume.value / 100;
+  if (!sliceBuffer || volume <= 0) return;
+  const source = audioCtx.createBufferSource();
+  const gain = audioCtx.createGain();
+  gain.gain.value = volume;
+  source.buffer = sliceBuffer;
+  source.connect(gain).connect(audioCtx.destination);
+  source.start();
+}

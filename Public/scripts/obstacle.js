@@ -7,7 +7,6 @@ class Obstacle {
     this.width = width;
     this.size = 50;
 
-    this.vel = createVector(0,0,0);
 
     let c = levelScheme;
     this.color = color(c['W'][0], c['W'][1], c['W'][2]);
@@ -53,12 +52,18 @@ class Obstacle {
     }
     
     this.pos.z+=300;
+    this.z0 = this.pos.z;
+    this.length = (this.duration / beatLength) * 100 * 35 * 100;
 
   }
 
-  move(){
-    this.vel.z = objectVelocity;
-    this.pos.add(this.vel);
+  move(t) {
+    this.pos.z = this.z0 + t * noteSpeed;
+  }
+
+  // Same view window as notes; the wall spans pos.z - length to pos.z.
+  isVisible() {
+    return cam.centerZ - this.pos.z < 3000 && cam.centerZ - (this.pos.z - this.length) > -2000;
   }
 
   display() { //Display obstacle

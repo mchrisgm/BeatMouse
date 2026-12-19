@@ -1,69 +1,135 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 
 <head>
-	<meta charset="UTF-8">
-	<title>BeatMouse</title>
-
-	<meta name="viewport" content="user-scalable = no">
-	<meta name="viewport" content="width=device-width, initial-scale=2">
-	<meta name="viewport" content="height=device-height, initial-scale=2">
-	<meta name="viewport" content="width=device-width, user-scalable=no">
-
-	<link rel="stylesheet" type="text/css" href="styles/style.css">
+  <meta charset="UTF-8">
+  <title>BeatMouse</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" type="text/css" href="styles/style.css">
   <link rel="icon" href="favicon.png">
-
 </head>
 
 <body class="unselectable">
+  <canvas id="trail"></canvas>
 
-	<script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.2.0/p5.js"></script>
-  
-	<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/0.9.0/addons/p5.dom.js"></script>
+  <div id="ui">
+    <section id="menu" class="screen">
+      <h1 class="logo"><span class="logo-beat">Beat</span><span class="logo-mouse">Mouse</span></h1>
 
-	<script src="https://cdn.jsdelivr.net/npm/fuse.js@6.6.2"></script>
-  
-  <script type="text/javascript" src="scripts/jquery-3.5.1.min.js"></script>
+      <div class="panels">
+        <section class="panel side side-left" aria-labelledby="settings-title">
+          <h2 id="settings-title">Settings</h2>
+          <label class="setting">
+            <span>Song volume</span>
+            <input type="range" id="song-volume" min="0" max="100">
+            <output id="song-volume-value" for="song-volume"></output>
+          </label>
+          <label class="setting">
+            <span>Slice volume</span>
+            <input type="range" id="slice-volume" min="0" max="100">
+            <output id="slice-volume-value" for="slice-volume"></output>
+          </label>
+          <p class="hint">Space pauses. W/S tilts, A/D and Shift move the camera.</p>
+        </section>
 
-	<script type="text/javascript" src="scripts/variables.js"></script>
+        <section class="panel main" aria-label="Songs">
+          <div id="start-view" class="start-view">
+            <p id="loading-text" class="big-text" aria-live="polite">Loading</p>
+            <button id="start-button" class="big-button" hidden>Start</button>
+          </div>
 
-	<script type="text/javascript" src="scripts/keyregister.js"></script>
+          <div id="song-view" class="song-view" hidden>
+            <div class="song-column">
+              <input type="search" id="song-search" placeholder="Search songs" aria-label="Search songs" autocomplete="off">
+              <ul id="song-list" class="song-list"></ul>
+              <button id="custom-song" class="link-button">Play a song zip from your computer</button>
+            </div>
 
-  <script type="text/javascript" src="scripts/functions.js"></script>
+            <div id="song-info" class="song-info" aria-live="polite">
+              <img id="song-cover" class="cover" alt="">
+              <h3 id="song-title"></h3>
+              <p id="song-artist" class="muted"></p>
+              <p id="song-stats"></p>
+              <div id="difficulty-list" class="difficulties" role="group" aria-label="Difficulty"></div>
+              <button id="play-button" class="big-button">Play</button>
+              <p id="song-status" class="muted"></p>
+            </div>
+          </div>
+        </section>
 
-  <script type="text/javascript" src="scripts/level.js"></script>
+        <section class="panel side side-right" aria-labelledby="leaderboard-title">
+          <h2 id="leaderboard-title">Leaderboard</h2>
+          <ol id="leaderboard-list" class="leaderboard"></ol>
+          <p id="leaderboard-empty" class="muted"></p>
+          <div class="account">
+            <a id="login-link" class="big-button small" href="/login" hidden>Log in with Discord</a>
+            <p id="account-name" hidden></p>
+            <button id="logout-button" class="link-button" hidden>Log out</button>
+          </div>
+        </section>
+      </div>
+    </section>
 
-	<script type="text/javascript" src="scripts/movement.js"></script>
+    <section id="hud" class="hud" hidden aria-hidden="true">
+      <div class="hud-left">
+        <span class="hud-label">Combo</span>
+        <span id="hud-combo" class="hud-big">0</span>
+        <span id="hud-score" class="hud-score">0</span>
+      </div>
+      <div class="hud-right">
+        <span class="hud-x">x</span><span id="hud-multiplier" class="hud-multiplier">0</span>
+      </div>
+    </section>
 
-	<script type="text/javascript" src="scripts/sound.js"></script>
+    <p id="countdown" class="countdown" hidden aria-live="assertive"></p>
 
-  <script type="text/javascript" src="scripts/options.js"></script>
+    <section id="pause" class="screen overlay-panel" hidden aria-labelledby="pause-title">
+      <h2 id="pause-title" class="accent">Paused</h2>
+      <div class="button-row">
+        <button id="pause-menu">Main menu</button>
+        <button id="pause-restart">Restart</button>
+        <button id="pause-continue" class="primary">Continue</button>
+      </div>
+    </section>
 
-  <script type="text/javascript" src="scripts/environments.js"></script>
+    <section id="results" class="screen overlay-panel wide" hidden aria-labelledby="results-title">
+      <h2 id="results-title" class="accent">Level finished</h2>
+      <p id="results-song" class="big-text"></p>
+      <p id="results-artist" class="muted"></p>
+      <p id="results-difficulty"></p>
+      <div class="results-stats">
+        <div><span class="hud-label">Good cuts</span><span id="results-cuts" class="hud-big"></span></div>
+        <div><span class="hud-label">Score</span><span id="results-score" class="hud-big score-color"></span></div>
+      </div>
+      <p id="results-best" class="muted"></p>
+      <div class="button-row">
+        <button id="results-restart">Restart</button>
+        <button id="results-ok" class="primary">OK</button>
+      </div>
+    </section>
 
-  <script type="text/javascript" src="scripts/UI.js"></script>
+    <div id="popups" aria-hidden="true"></div>
+  </div>
 
-  <script type="text/javascript" src="scripts/songList.js"></script>
+  <p id="fps" aria-hidden="true"></p>
+  <input type="file" id="file-selector" accept=".zip" hidden>
 
-	<script type="text/javascript" src="scripts/jszip.js"></script>
-	<script type="text/javascript" src="scripts/requestFiles.js"></script>
-
-	<script type="text/javascript" src="scripts/block.js"></script>
-
-	<script type="text/javascript" src="scripts/obstacle.js"></script>
-
-  <script type="text/javascript" src="scripts/clickableText.js"></script>
-
-  <script type="text/javascript" src="scripts/textField.js"></script>
-
-  <script type="text/javascript" src="scripts/slider.js"></script>
-
-	<script type="text/javascript" src="scripts/addScreenPositionFunction.js"></script>
-
-	<script type="text/javascript" src="scripts/script.js"></script>
-
-  <input type="file" id="file-selector" accept=".zip" style="opacity:0;">
-
+  <script src="https://cdn.jsdelivr.net/npm/p5@1.11.13/lib/p5.min.js" integrity="sha384-+4pFSzqrHIcjFoiZQ8s1jUHqNylTGybto+iELDyMA+UQ0UhpTH0B92zF4Bg0mawP" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/fuse.js@6.6.2/dist/fuse.min.js" integrity="sha384-zPE55eyESN+FxCWGEnlNxGyAPJud6IZ6TtJmXb56OFRGhxZPN4akj9rjA3gw5Qqa" crossorigin="anonymous"></script>
+  <script src="scripts/variables.js"></script>
+  <script src="scripts/keyregister.js"></script>
+  <script src="scripts/functions.js"></script>
+  <script src="scripts/level.js"></script>
+  <script src="scripts/movement.js"></script>
+  <script src="scripts/sound.js"></script>
+  <script src="scripts/options.js"></script>
+  <script src="scripts/environments.js"></script>
+  <script src="scripts/UI.js"></script>
+  <script src="scripts/jszip.js"></script>
+  <script src="scripts/requestFiles.js"></script>
+  <script src="scripts/block.js"></script>
+  <script src="scripts/obstacle.js"></script>
+  <script src="scripts/script.js"></script>
 </body>
 
 </html>
