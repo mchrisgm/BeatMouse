@@ -79,7 +79,7 @@ function setup() {
 }
 
 function draw() {
-  background(5, 4, 13);
+  background(sceneBackground());
   player_movement();
 
   if (frameCount % 30 == 0 && !fpsCounter.hidden) fpsCounter.textContent = Math.round(frameRate());

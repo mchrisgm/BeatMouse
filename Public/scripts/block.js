@@ -28,7 +28,7 @@ class Block {
     this.pos = createVector(
       indexs[this.lineIndex], 
       layers[this.lineLayer], 
-      300 - (this.time * 60 / bpm) * noteSpeed
+      BEAT_Z - (this.time * 60 / bpm) * noteSpeed
     );
     
     this.z0 = this.pos.z;
@@ -83,10 +83,13 @@ class Block {
     const near = cam.centerZ - this.pos.z; // negative once the note has passed the camera's centre
     // Notes grow in from nothing far down the track instead of popping into view.
     const grow = Math.min(1, Math.max(0, (2900 - near) / 500));
+    // Past the beat line notes fade out before they reach the camera, instead of filling the screen.
+    const fade = Math.min(1, Math.max(0, (BEAT_Z + HIT_LATE + 40 - this.pos.z) / 80));
+    if (fade <= 0) return;
 
     push();
     translate(this.pos.x, this.pos.y, this.pos.z);
-    const s = (this.size / 2) * grow;
+    const s = (this.size / 2) * grow * fade;
 
     if (this.type == 3) {
       rotateY(millis() / 600 + this.time);
@@ -99,10 +102,18 @@ class Block {
     } else {
       rotateZ(this.rotation);
       scale(s);
-      drawMesh(cubeMesh, this.rgb, { rim: 1.1, emissive: 0.12 });
-      // The arrow (or dot) is pure white and unlit, slightly in front of the face, so it reads at any angle.
+      drawMesh(cubeMesh, this.rgb, { rim: 1.8, emissive: 0.18, gloss: 1 });
+      // The arrow (or dot) is pure white and unlit, slightly in front of the face, with a soft glow behind it.
+      const mark = this.cutDirection == 8 ? dotMesh : arrowMesh;
       translate(0, 0, 1.01);
-      drawMesh(this.cutDirection == 8 ? dotMesh : arrowMesh, [255, 255, 255], { emissive: 1, fog: 0.7 });
+      blendMode(ADD);
+      push();
+      scale(1.3);
+      drawMesh(mark, scaled(mixColor(this.rgb, [255, 255, 255], 0.6), 0.5), { emissive: 1, fog: 0.7 });
+      pop();
+      blendMode(BLEND);
+      translate(0, 0, 0.01);
+      drawMesh(mark, [255, 255, 255], { emissive: 1, fog: 0.7 });
     }
     pop();
   }
@@ -110,7 +121,7 @@ class Block {
   collision() {
     if (!sp || paused) { return; }
     if (!this.hit && !this.missed) {
-      if (cam.centerZ - this.pos.z < -200  && cam.centerZ - this.pos.z > -1000 ) {
+      if (this.pos.z > BEAT_Z - HIT_EARLY && this.pos.z < BEAT_Z + HIT_LATE) {
 
         let v = screenPosition(this.pos);
         v.x = v.x + width / 2;
@@ -314,11 +325,11 @@ class Block {
 
       }
 
-      if (this.type != 3 && cam.centerZ - this.pos.z < -1000) {
+      if (this.type != 3 && this.pos.z >= BEAT_Z + HIT_LATE) {
           this.missed = true;
             this.score = 0;
 
-          showPopup("Miss", width / 2, height * 0.62, "rgb(255, 60, 90)", true);
+          showPopup("Miss", width / 2, height * 0.7, "rgb(255, 60, 90)", true);
 
         }
 

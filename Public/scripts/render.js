@@ -33,27 +33,40 @@ uniform vec2 uFog;
 uniform vec3 uFogColor;
 uniform vec4 uGrid;       // x: on, y: cell size, z: line width, w: brightness
 uniform vec3 uGridColor;
+uniform float uGloss;     // fake sky reflection, for glossy candy-like cubes
+uniform float uRadial;    // 1: a soft round glow that fades out from the centre of a plane
 void main() {
   vec3 n = normalize(vNormal);
   vec3 v = normalize(-vViewPos);
   vec3 l = normalize(vec3(0.25, -0.75, 0.6)); // key light from above and behind the player
   float diff = max(dot(n, l), 0.0);
-  float spec = pow(max(dot(n, normalize(l + v)), 0.0), 40.0);
+  float spec = pow(max(dot(n, normalize(l + v)), 0.0), 60.0);
   float rim = pow(1.0 - abs(dot(n, v)), 2.2);
-  vec3 c = uColor * (0.28 + 0.72 * diff) + vec3(0.45 * spec) + uColor * rim * uRim;
+  vec3 c = uColor * (0.28 + 0.72 * diff) + vec3(0.9 * spec) + uColor * rim * uRim;
+  vec3 r = reflect(-v, n);
+  float sky = smoothstep(-0.1, 0.9, -r.y);
+  // A bright sky band and a sharp studio highlight make lit surfaces look like polished plastic.
+  float band = smoothstep(0.55, 0.75, -r.y) * (1.0 - smoothstep(0.85, 0.98, -r.y));
+  c += uGloss * (sky * 0.35 + band * 0.9 + pow(max(-r.y, 0.0), 20.0) * 0.8) * mix(vec3(1.0), uColor, 0.3);
   c = mix(c, uColor, uEmissive);
+  float alpha = uAlpha;
+  if (uRadial > 0.5) {
+    float d = 1.0 - min(1.0, length(vLocal.xy) * 2.0);
+    alpha *= d * d;
+    c *= d * d; // additive blending ignores alpha
+  }
   if (uGrid.x > 0.5) {
     vec2 g = abs(fract(vLocal.xy / uGrid.y + 0.5) - 0.5) * uGrid.y;
     float line = 1.0 - smoothstep(0.0, uGrid.z, min(g.x, g.y));
     c += uGridColor * line * uGrid.w;
   }
   float fog = smoothstep(uFog.x, uFog.y, length(vViewPos)) * uFogAmount;
-  gl_FragColor = vec4(mix(c, uFogColor, fog), uAlpha);
+  gl_FragColor = vec4(mix(c, uFogColor, fog), alpha);
 }`;
 
-const FOG_COLOR = [0.02, 0.016, 0.05];
+let fogColor = [0.03, 0.025, 0.07]; // tinted by the song's colours each frame
 let sceneShader;
-let cubeMesh, arrowMesh, dotMesh, ringMesh, halfCubeMesh;
+let cubeMesh, arrowMesh, dotMesh, frameMesh, frameLightMesh, streakMesh, streakGlowMesh, halfCubeMesh;
 
 function initRenderer() {
   sceneShader = createShader(SCENE_VERT, SCENE_FRAG);
@@ -62,11 +75,11 @@ function initRenderer() {
   arrowMesh = buildGeometry(() => {
     beginShape(TRIANGLES);
     normal(0, 0, 1);
-    // A wide chevron pointing at -y (up on screen); Block rotates it to the cut direction.
-    vertex(-0.62, 0.18, 0); vertex(0, -0.42, 0); vertex(0, -0.06, 0);
-    vertex(0.62, 0.18, 0); vertex(0, -0.06, 0); vertex(0, -0.42, 0);
-    vertex(-0.62, 0.18, 0); vertex(0, -0.06, 0); vertex(-0.36, 0.42, 0);
-    vertex(0.62, 0.18, 0); vertex(0.36, 0.42, 0); vertex(0, -0.06, 0);
+    // A wide, flat wedge for an "up" cut: a bar near the bottom edge with a short point aiming
+    // up (-y). Block rotates it to the cut direction, so it always sits on the side you swing from.
+    vertex(-0.7, 0.62, 0); vertex(0.7, 0.62, 0); vertex(0.7, 0.5, 0);
+    vertex(-0.7, 0.62, 0); vertex(0.7, 0.5, 0); vertex(-0.7, 0.5, 0);
+    vertex(-0.7, 0.5, 0); vertex(0.7, 0.5, 0); vertex(0, 0.18, 0);
     endShape();
   });
   dotMesh = buildGeometry(() => {
@@ -79,17 +92,38 @@ function initRenderer() {
     }
     endShape();
   });
-  ringMesh = buildGeometry(() => {
-    const sides = 8, r = 1, t = 0.018;
-    for (let i = 0; i < sides; i++) {
-      const a = (i + 0.5) / sides * TWO_PI;
+  // A square frame of dark beams, and the neon strip along its inner edge, for the tunnel.
+  const frame = (t, inset) => buildGeometry(() => {
+    for (let i = 0; i < 4; i++) {
       push();
-      rotateZ(a);
-      translate(0, r * Math.cos(PI / sides), 0);
-      box(2 * r * Math.sin(PI / sides) + t, t, t);
+      rotateZ(i * HALF_PI);
+      translate(0, 1 - inset, 0);
+      box(2 + t, t, t);
       pop();
     }
   });
+  frameMesh = frame(0.06, 0);
+  frameLightMesh = frame(0.02, 0.045);
+  // Thin light streaks scattered through the space, drawn in one call.
+  // Laser lines criss-crossing the space around the tunnel, in one mesh (a thick copy is the glow).
+  const streaks = (thickness) => {
+    randomSeed(7);
+    return buildGeometry(() => {
+      // Long straight beams in a few shared directions, so they read as rigs of lasers, not clutter.
+      const angles = [0.18, 0.42, 0.75, 1.15];
+      for (let i = 0; i < 72; i++) {
+        const side = i % 2 ? 1 : -1;
+        push();
+        translate(side * random(500, 2400), random(-1400, 300), random(-6500, -900));
+        rotateZ(side * (angles[i % 4] + random(-0.04, 0.04)));
+        rotateY(side * random(0.1, 0.5));
+        box(random(1800, 5000), thickness, thickness);
+        pop();
+      }
+    });
+  };
+  streakMesh = streaks(2.4);
+  streakGlowMesh = streaks(12);
 }
 
 // A cube of half-size `half` with rounded edges of radius `r`, `m` segments per rounded edge.
@@ -139,8 +173,10 @@ function drawMesh(mesh, rgb, o = {}) {
   sceneShader.setUniform('uRim', o.rim || 0);
   sceneShader.setUniform('uAlpha', o.alpha == null ? 1 : o.alpha);
   sceneShader.setUniform('uFogAmount', o.fog == null ? 1 : o.fog);
-  sceneShader.setUniform('uFog', [o.fogNear || 900, o.fogFar || 5200]);
-  sceneShader.setUniform('uFogColor', FOG_COLOR);
+  sceneShader.setUniform('uFog', [o.fogNear || 700, o.fogFar || 4200]);
+  sceneShader.setUniform('uFogColor', fogColor);
+  sceneShader.setUniform('uGloss', o.gloss || 0);
+  sceneShader.setUniform('uRadial', o.radial ? 1 : 0);
   if (o.grid) {
     sceneShader.setUniform('uGrid', o.grid);
     sceneShader.setUniform('uGridColor', o.gridColor.map((x) => x / 255));
@@ -180,83 +216,139 @@ function mixColor(a, b, t) {
 const TRACK_Y = 110;
 const TRACK_TOP = TRACK_Y - 10;
 
+// The canvas clear colour, matching the fog so the far end melts into it.
+function sceneBackground() {
+  return fogColor.map((x) => x * 255);
+}
+
 function drawEnvironment() {
   const beat = currentBeat();
   const pulse = beatPulse(beat);
   const L = levelScheme.L, R = levelScheme.R;
+  const mid = mixColor(L, R, 0.5);
   sceneFx.flash *= 0.9;
+  // Thick coloured fog, lifted on every beat and cut, so the whole scene glows in the song's colours.
+  const lift = 1 + 0.25 * pulse + 0.35 * sceneFx.flash;
+  fogColor = [0.025 + mid[0] / 255 * 0.26 * lift, 0.03 + mid[1] / 255 * 0.2 * lift, 0.06 + mid[2] / 255 * 0.3 * lift];
   noStroke();
+
+  // Coloured haze behind everything: the left colour on the left, the right on the right.
+  blendMode(ADD);
+  for (const [x, y, size, rgb, k] of [[-2200, -400, 7000, L, 0.8], [2200, -400, 7000, R, 0.8], [0, 0, 4500, mid, 0.45]]) {
+    push();
+    translate(x, y, -6200);
+    scale(size, size, 1);
+    drawMesh('plane', scaled(rgb, k * (0.8 + 0.4 * pulse + 0.4 * sceneFx.flash)), { emissive: 1, radial: true, fog: 0 });
+    pop();
+  }
+  {
+    push();
+    const laser = mixColor(mid, [255, 255, 255], 0.55);
+    drawMesh(streakGlowMesh, scaled(laser, 0.12 + 0.12 * pulse), { emissive: 1, fog: 0.4, fogFar: 9000 });
+    drawMesh(streakMesh, scaled(laser, 0.95 + 0.3 * pulse), { emissive: 1, fog: 0.4, fogFar: 9000 });
+    pop();
+  }
+  blendMode(BLEND);
 
   // Floor far below the track, with a faint grid that fades into the fog.
   push();
   translate(0, 420, -2000);
   rotateX(HALF_PI);
   scale(9000, 9000, 1);
-  drawMesh('plane', [8, 8, 18], { grid: [1, 1 / 45, 0.0016, 0.5], gridColor: mixColor(L, R, 0.5).map((x) => x * 0.35), fogFar: 4200 });
+  drawMesh('plane', [10, 10, 22], { grid: [1, 1 / 45, 0.0016, 0.45], gridColor: scaled(mid, 0.45), fogNear: 1, fogFar: 3600 });
   pop();
 
-  // The track: a dark glossy runway.
+  // The runway, ending at the beat line.
+  const runway = 6300;
   push();
-  translate(0, TRACK_Y, -2550);
-  scale(290, 20, 6900);
-  drawMesh('box', [22, 24, 40], { rim: 0.3 });
+  translate(0, TRACK_Y, BEAT_Z - runway / 2);
+  scale(290, 20, runway);
+  drawMesh('box', [20, 22, 38], { rim: 0.3, gloss: 0.25 });
   pop();
 
-  // Lane guides on the track surface.
   for (const x of [-60, 0, 60]) {
     push();
-    translate(x, TRACK_TOP - 0.6, -2550);
-    scale(1.2, 0.5, 6900);
-    drawMesh('box', [60, 70, 110], { emissive: 1, alpha: 0.6 });
+    translate(x, TRACK_TOP - 0.6, BEAT_Z - runway / 2);
+    scale(1.2, 0.5, runway);
+    drawMesh('box', [70, 80, 120], { emissive: 1, alpha: 0.5 });
     pop();
   }
 
-  // Neon rails on both edges of the track: the left colour on the left, the right on the right.
+  // Neon rails on both edges of the runway.
   const railGlow = 0.65 + 0.35 * pulse + sceneFx.flash * 0.6;
-  for (const [side, rgb] of [[-1, L], [1, R]]) {
+  const rails = [[-146, L], [146, R]];
+  for (const [x, rgb] of rails) {
     push();
-    translate(side * 146, TRACK_TOP - 1, -2550);
-    scale(4, 3, 6900);
+    translate(x, TRACK_TOP - 1, BEAT_Z - runway / 2);
+    scale(4, 3, runway);
     drawMesh('box', scaled(rgb, railGlow), { emissive: 1, fog: 0.6 });
     pop();
   }
+
+  // The beat line: a note crossing it is exactly on the beat.
+  const lineGlow = 0.75 + 0.25 * pulse + sceneFx.flash * 0.5;
+  push();
+  translate(0, TRACK_TOP - 1, BEAT_Z);
+  scale(296, 3, 4);
+  drawMesh('box', scaled([255, 255, 255], lineGlow), { emissive: 1 });
+  pop();
+
   blendMode(ADD);
-  for (const [side, rgb] of [[-1, L], [1, R]]) {
+  for (const [x, rgb] of rails) {
     push();
-    translate(side * 146, TRACK_TOP - 1, -2550);
-    scale(18, 10, 6900);
+    translate(x, TRACK_TOP - 1, BEAT_Z - runway / 2);
+    scale(18, 10, runway);
     drawMesh('box', scaled(rgb, 0.18 * railGlow), { emissive: 1, alpha: 0.5, fog: 0.6 });
     pop();
   }
+  push();
+  translate(0, TRACK_TOP - 2, BEAT_Z);
+  scale(310, 12, 22);
+  drawMesh('box', scaled(mid, 0.35 * lineGlow).map((x) => x + 30), { emissive: 1, alpha: 0.6 });
+  pop();
   blendMode(BLEND);
 
-  // Rings down the tunnel that light up on the beat, alternating colours.
-  const spin = millis() / 9000;
+  // A tunnel of square frames, each with a neon strip that flashes on the beat, slowly twisting.
+  const twist = Math.sin(millis() / 6000) * 0.25;
   for (let i = 0; i < 9; i++) {
-    const z = -1200 - i * 520;
+    const z = -900 - i * 620;
     const rgb = i % 2 ? R : L;
-    const glow = 0.15 + 0.7 * beatPulse(beat - i * 0.08);
+    const glow = 0.2 + 0.9 * beatPulse(beat - i * 0.06);
     push();
-    translate(0, -40, z);
-    rotateZ(spin * (i % 2 ? 1 : -1) + i * 0.12);
-    scale(520 + i * 10);
-    drawMesh(ringMesh, scaled(rgb, glow), { emissive: 1, fog: 0.55, fogFar: 7000 });
+    translate(0, -60, z);
+    rotateZ(PI / 4 * 0 + twist * (i + 1) * 0.12);
+    scale(640);
+    drawMesh(frameMesh, [26, 26, 44], { rim: 0.8, fog: 0.9, fogFar: 6500 });
+    drawMesh(frameLightMesh, scaled(rgb, glow), { emissive: 1, fog: 0.55, fogFar: 7000 });
     pop();
   }
 
-  // Laser beams fanning up from the far end, flashing on alternate beats.
+  // Tall light pillars on both sides, alternating with the beat.
   const odd = Math.floor(beat) % 2;
+  for (let i = 0; i < 6; i++) {
+    for (const side of [-1, 1]) {
+      const rgb = side < 0 ? L : R;
+      const on = (i + odd) % 2 ? 0.3 : 0.4 + pulse * 0.9;
+      push();
+      translate(side * 760, -300, -1300 - i * 800);
+      scale(6, 1800, 6);
+      drawMesh('box', scaled(rgb, on), { emissive: 1, fog: 0.5, fogFar: 8000 });
+      pop();
+    }
+  }
+
+  // Laser beams fanning up from the far end.
   blendMode(ADD);
   for (let i = 0; i < 6; i++) {
     const side = i < 3 ? -1 : 1;
     const k = i % 3;
     const rgb = side < 0 ? L : R;
-    const on = (k + odd) % 2 ? 0.25 : 0.25 + pulse;
+    const on = (k + odd) % 2 ? 0.2 : 0.25 + pulse;
     push();
-    translate(side * (500 + k * 260), 300, -4200 - k * 300);
-    rotateZ(side * (0.35 + k * 0.18) + Math.sin(millis() / 1400 + i) * 0.05);
-    scale(10, 3600, 10);
-    drawMesh('box', scaled(rgb, on), { emissive: 1, alpha: 0.85, fog: 0.35, fogFar: 9000 });
+    translate(side * (500 + k * 260), 300, -4600 - k * 300);
+    rotateZ(side * (0.35 + k * 0.18) + Math.sin(millis() / 1400 + i) * 0.06);
+    scale(6, 4200, 6);
+    drawMesh('box', scaled(rgb, on), { emissive: 1, alpha: 0.85, fog: 0.3, fogFar: 9000 });
     pop();
   }
   blendMode(BLEND);
@@ -275,15 +367,15 @@ function spawnCut(block) {
   for (const side of [-1, 1]) {
     debris.push({
       x: block.pos.x + side * ax * 9, y: block.pos.y + side * ay * 9, z: block.pos.z,
-      vx: side * ax * 260 + (Math.random() - 0.5) * 60, vy: side * ay * 260 - 120, vz: noteSpeed * 0.35,
+      vx: side * ax * 260 + (Math.random() - 0.5) * 60, vy: side * ay * 260 - 120, vz: noteSpeed * 0.12,
       rot: a, spin: side * (4 + Math.random() * 3), tilt: 0, side, rgb, life: 0.9,
     });
   }
-  for (let i = 0; i < 14; i++) {
-    const t = Math.random() * TWO_PI, s = 150 + Math.random() * 350;
+  for (let i = 0; i < 36; i++) {
+    const t = Math.random() * TWO_PI, s = 300 + Math.random() * 700;
     sparks.push({
       x: block.pos.x, y: block.pos.y, z: block.pos.z,
-      vx: Math.cos(t) * s, vy: Math.sin(t) * s, vz: noteSpeed * 0.2 + Math.random() * 200,
+      vx: Math.cos(t) * s, vy: Math.sin(t) * s, vz: noteSpeed * 0.06 + Math.random() * 150,
       rgb: mixColor(rgb, [255, 255, 255], 0.5), life: 0.35 + Math.random() * 0.3,
     });
   }
@@ -300,7 +392,7 @@ function drawEffects(running) {
   for (let i = debris.length - 1; i >= 0; i--) {
     const d = debris[i];
     d.life -= dt;
-    if (d.life <= 0) { debris.splice(i, 1); continue; }
+    if (d.life <= 0 || d.z > BEAT_Z + 280) { debris.splice(i, 1); continue; }
     d.vy += 900 * dt;
     d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
     d.tilt += d.spin * dt;
@@ -318,12 +410,14 @@ function drawEffects(running) {
   for (let i = sparks.length - 1; i >= 0; i--) {
     const s = sparks[i];
     s.life -= dt;
-    if (s.life <= 0) { sparks.splice(i, 1); continue; }
+    if (s.life <= 0 || s.z > BEAT_Z + 280) { sparks.splice(i, 1); continue; }
     s.vy += 600 * dt;
     s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
     push();
     translate(s.x, s.y, s.z);
-    scale(3.2);
+    // Each spark is a thin streak pointing along its flight.
+    rotateZ(Math.atan2(s.vy, s.vx));
+    scale(4 + Math.hypot(s.vx, s.vy) * 0.035, 1.6, 1.6);
     drawMesh('box', scaled(s.rgb, Math.min(1, s.life * 3)), { emissive: 1 });
     pop();
   }

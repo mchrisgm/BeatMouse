@@ -98,8 +98,12 @@ function stopMusic() {
   submitScore();
 }
 
+// Where the song is in what the player hears: the audio clock runs ahead of the speakers by the
+// output latency (large on phones and Bluetooth headphones), so notes are placed against the delayed sound.
 function songTime() {
-  return song_audio ? song_audio.time() : 0;
+  if (!song_audio) return 0;
+  const latency = audioCtx.outputLatency || audioCtx.baseLatency || 0;
+  return Math.max(0, song_audio.time() - latency);
 }
 
 function displayMap() {

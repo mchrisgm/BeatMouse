@@ -46,6 +46,11 @@ let layers = [55, 5, -45];
 
 // World units per second. Used to come from song length, which made short songs unplayably fast.
 const noteSpeed = 2000;
+// z where a note sits exactly on its beat (the beat line), and how far before and after it a cut counts.
+// The camera is at z=935, so the line sits close in front of the player.
+const BEAT_Z = 600;
+const HIT_EARLY = 150;
+const HIT_LATE = 220;
 let songError = '';
 let firstActive = 0;
 let songDuration;

@@ -51,7 +51,7 @@ class Obstacle {
 
     }
     
-    this.pos.z+=300;
+    this.pos.z += BEAT_Z;
     this.z0 = this.pos.z;
     this.length = (this.duration * 60 / bpm) * noteSpeed;
 
