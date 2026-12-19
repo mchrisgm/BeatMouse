@@ -40,12 +40,14 @@ void main() {
   vec3 v = normalize(-vViewPos);
   vec3 l = normalize(vec3(0.25, -0.75, 0.6)); // key light from above and behind the player
   float diff = max(dot(n, l), 0.0);
-  float spec = pow(max(dot(n, normalize(l + v)), 0.0), 40.0);
+  float spec = pow(max(dot(n, normalize(l + v)), 0.0), 60.0);
   float rim = pow(1.0 - abs(dot(n, v)), 2.2);
-  vec3 c = uColor * (0.28 + 0.72 * diff) + vec3(0.45 * spec) + uColor * rim * uRim;
+  vec3 c = uColor * (0.28 + 0.72 * diff) + vec3(0.9 * spec) + uColor * rim * uRim;
   vec3 r = reflect(-v, n);
   float sky = smoothstep(-0.1, 0.9, -r.y);
-  c += uGloss * (sky * 0.55 + pow(max(-r.y, 0.0), 12.0) * 0.6) * mix(vec3(1.0), uColor, 0.35);
+  // A bright sky band and a sharp studio highlight make lit surfaces look like polished plastic.
+  float band = smoothstep(0.55, 0.75, -r.y) * (1.0 - smoothstep(0.85, 0.98, -r.y));
+  c += uGloss * (sky * 0.35 + band * 0.9 + pow(max(-r.y, 0.0), 20.0) * 0.8) * mix(vec3(1.0), uColor, 0.3);
   c = mix(c, uColor, uEmissive);
   float alpha = uAlpha;
   if (uRadial > 0.5) {
@@ -64,7 +66,7 @@ void main() {
 
 let fogColor = [0.03, 0.025, 0.07]; // tinted by the song's colours each frame
 let sceneShader;
-let cubeMesh, arrowMesh, dotMesh, frameMesh, frameLightMesh, streakMesh, halfCubeMesh;
+let cubeMesh, arrowMesh, dotMesh, frameMesh, frameLightMesh, streakMesh, streakGlowMesh, halfCubeMesh;
 
 function initRenderer() {
   sceneShader = createShader(SCENE_VERT, SCENE_FRAG);
@@ -103,18 +105,25 @@ function initRenderer() {
   frameMesh = frame(0.06, 0);
   frameLightMesh = frame(0.02, 0.045);
   // Thin light streaks scattered through the space, drawn in one call.
-  randomSeed(7);
-  streakMesh = buildGeometry(() => {
-    for (let i = 0; i < 90; i++) {
-      const side = i % 2 ? 1 : -1;
-      push();
-      translate(side * random(450, 3200), random(-1800, 300), random(-6500, -800));
-      rotateZ(random(-1, 1));
-      rotateY(random(-0.6, 0.6));
-      box(random(80, 420), 1.6, 1.6);
-      pop();
-    }
-  });
+  // Laser lines criss-crossing the space around the tunnel, in one mesh (a thick copy is the glow).
+  const streaks = (thickness) => {
+    randomSeed(7);
+    return buildGeometry(() => {
+      // Long straight beams in a few shared directions, so they read as rigs of lasers, not clutter.
+      const angles = [0.18, 0.42, 0.75, 1.15];
+      for (let i = 0; i < 72; i++) {
+        const side = i % 2 ? 1 : -1;
+        push();
+        translate(side * random(500, 2400), random(-1400, 300), random(-6500, -900));
+        rotateZ(side * (angles[i % 4] + random(-0.04, 0.04)));
+        rotateY(side * random(0.1, 0.5));
+        box(random(1800, 5000), thickness, thickness);
+        pop();
+      }
+    });
+  };
+  streakMesh = streaks(2.4);
+  streakGlowMesh = streaks(12);
 }
 
 // A cube of half-size `half` with rounded edges of radius `r`, `m` segments per rounded edge.
@@ -164,7 +173,7 @@ function drawMesh(mesh, rgb, o = {}) {
   sceneShader.setUniform('uRim', o.rim || 0);
   sceneShader.setUniform('uAlpha', o.alpha == null ? 1 : o.alpha);
   sceneShader.setUniform('uFogAmount', o.fog == null ? 1 : o.fog);
-  sceneShader.setUniform('uFog', [o.fogNear || 900, o.fogFar || 5200]);
+  sceneShader.setUniform('uFog', [o.fogNear || 700, o.fogFar || 4200]);
   sceneShader.setUniform('uFogColor', fogColor);
   sceneShader.setUniform('uGloss', o.gloss || 0);
   sceneShader.setUniform('uRadial', o.radial ? 1 : 0);
@@ -221,7 +230,9 @@ function drawEnvironment() {
   const L = levelScheme.L, R = levelScheme.R;
   const mid = mixColor(L, R, 0.5);
   sceneFx.flash *= 0.9;
-  fogColor = [0.03 + mid[0] / 255 * 0.13, 0.025 + mid[1] / 255 * 0.08, 0.07 + mid[2] / 255 * 0.16];
+  // Thick coloured fog, lifted on every beat and cut, so the whole scene glows in the song's colours.
+  const lift = 1 + 0.25 * pulse + 0.35 * sceneFx.flash;
+  fogColor = [0.025 + mid[0] / 255 * 0.26 * lift, 0.03 + mid[1] / 255 * 0.2 * lift, 0.06 + mid[2] / 255 * 0.3 * lift];
   noStroke();
 
   // Coloured haze behind everything: the left colour on the left, the right on the right.
@@ -235,7 +246,9 @@ function drawEnvironment() {
   }
   {
     push();
-    drawMesh(streakMesh, scaled(mid, 0.5 + 0.5 * pulse).map((x) => Math.min(255, x + 60)), { emissive: 1, alpha: 0.55, fog: 0.5, fogFar: 9000 });
+    const laser = mixColor(mid, [255, 255, 255], 0.55);
+    drawMesh(streakGlowMesh, scaled(laser, 0.12 + 0.12 * pulse), { emissive: 1, fog: 0.4, fogFar: 9000 });
+    drawMesh(streakMesh, scaled(laser, 0.95 + 0.3 * pulse), { emissive: 1, fog: 0.4, fogFar: 9000 });
     pop();
   }
   blendMode(BLEND);
@@ -245,7 +258,7 @@ function drawEnvironment() {
   translate(0, 420, -2000);
   rotateX(HALF_PI);
   scale(9000, 9000, 1);
-  drawMesh('plane', [10, 10, 22], { grid: [1, 1 / 45, 0.0016, 0.45], gridColor: scaled(mid, 0.35), fogFar: 4200 });
+  drawMesh('plane', [10, 10, 22], { grid: [1, 1 / 45, 0.0016, 0.45], gridColor: scaled(mid, 0.45), fogNear: 1, fogFar: 3600 });
   pop();
 
   // The runway, ending at the beat line.
@@ -361,11 +374,11 @@ function spawnCut(block) {
       rot: a, spin: side * (4 + Math.random() * 3), tilt: 0, side, rgb, life: 0.9,
     });
   }
-  for (let i = 0; i < 14; i++) {
-    const t = Math.random() * TWO_PI, s = 150 + Math.random() * 350;
+  for (let i = 0; i < 36; i++) {
+    const t = Math.random() * TWO_PI, s = 300 + Math.random() * 700;
     sparks.push({
       x: block.pos.x, y: block.pos.y, z: block.pos.z,
-      vx: Math.cos(t) * s, vy: Math.sin(t) * s, vz: noteSpeed * 0.2 + Math.random() * 200,
+      vx: Math.cos(t) * s, vy: Math.sin(t) * s, vz: noteSpeed * 0.06 + Math.random() * 150,
       rgb: mixColor(rgb, [255, 255, 255], 0.5), life: 0.35 + Math.random() * 0.3,
     });
   }
@@ -405,7 +418,9 @@ function drawEffects(running) {
     s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
     push();
     translate(s.x, s.y, s.z);
-    scale(3.2);
+    // Each spark is a thin streak pointing along its flight.
+    rotateZ(Math.atan2(s.vy, s.vx));
+    scale(4 + Math.hypot(s.vx, s.vy) * 0.035, 1.6, 1.6);
     drawMesh('box', scaled(s.rgb, Math.min(1, s.life * 3)), { emissive: 1 });
     pop();
   }

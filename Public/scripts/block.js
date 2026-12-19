@@ -102,7 +102,7 @@ class Block {
     } else {
       rotateZ(this.rotation);
       scale(s);
-      drawMesh(cubeMesh, this.rgb, { rim: 1.2, emissive: 0.16, gloss: 0.9 });
+      drawMesh(cubeMesh, this.rgb, { rim: 1.8, emissive: 0.18, gloss: 1 });
       // The arrow (or dot) is pure white and unlit, slightly in front of the face, with a soft glow behind it.
       const mark = this.cutDirection == 8 ? dotMesh : arrowMesh;
       translate(0, 0, 1.01);
