@@ -59,6 +59,8 @@ function setup() {
     return false;
   };
 
+  // Phones report 3x; drawing that many pixels in WebGL costs more frames than it is worth.
+  pixelDensity(Math.min(window.devicePixelRatio || 1, 2));
   canvas = createCanvas(innerWidth, innerHeight, WEBGL);
   resetCamera();
 
@@ -68,6 +70,7 @@ function setup() {
   fpsCounter = document.getElementById('fps');
   resizeTrail();
   initUi();
+  initTouchControls();
 
 }
 
@@ -97,7 +100,12 @@ function draw() {
     hideTrail();
   }
 
+  // The lanes are laid out for landscape; turning the phone mid-song pauses until it turns back.
+  if (canvasState == GAME && sp && isPortrait()) paused = true;
+  keepAwake(canvasState == GAME);
+
   syncUi();
+  endBladeFrame();
 }
 
 function windowResized() {
@@ -134,6 +142,11 @@ function keyPressed() {
     paused = true;
     return false;
   }
+}
+
+// Installable app: caches the game, and each song once it is downloaded, for offline play.
+if ('serviceWorker' in navigator) {
+  addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch((e) => console.error(e)));
 }
 
 // A hidden tab stops draw(), but the song keeps playing, so pause right away.

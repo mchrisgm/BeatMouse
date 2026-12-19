@@ -30,17 +30,17 @@ function initUi() {
   $('start-button').addEventListener('click', () => {
     unlockAudio();
     strt = true;
-    $('song-search').focus();
+    if (!isTouch()) $('song-search').focus(); // on a phone it would pop up the keyboard
   });
   $('song-search').addEventListener('input', renderSongList);
   $('custom-song').addEventListener('click', () => $('file-selector').click());
-  $('play-button').addEventListener('click', () => { unlockAudio(); startMap(); });
+  $('play-button').addEventListener('click', () => { unlockAudio(); enterGameScreen(); startMap(); });
 
-  $('pause-continue').addEventListener('click', () => { paused = false; });
-  $('pause-restart').addEventListener('click', () => { leaveSong(); startMap(); });
+  $('pause-continue').addEventListener('click', () => { unlockAudio(); paused = false; });
+  $('pause-restart').addEventListener('click', () => { unlockAudio(); leaveSong(); startMap(); });
   $('pause-menu').addEventListener('click', () => { leaveSong(); returnMenu(); });
   $('results-ok').addEventListener('click', returnMenu);
-  $('results-restart').addEventListener('click', startMap);
+  $('results-restart').addEventListener('click', () => { unlockAudio(); startMap(); });
 
   $('logout-button').addEventListener('click', () => {
     fetch('/api/logout', { method: 'POST' }).finally(() => { window.location.href = '/'; });

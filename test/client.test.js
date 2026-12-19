@@ -71,3 +71,14 @@ test('a fast swipe across a note still hits it', () => {
   // Did not move and outside.
   assert.deepEqual(swipe(300, 300, 300, 300, ...box), { x: 300, y: 300 });
 });
+
+test('the joystick reads 0 in its dead zone and never past the edge', () => {
+  const { joystickVector } = load('touch.js', {}, 'joystickVector');
+  const v = (...args) => ({ ...joystickVector(...args) });
+  assert.deepEqual(v(5, 5, 100), { x: 0, y: 0 });
+  assert.deepEqual(v(50, 0, 100), { x: 0.5, y: 0 });
+  const past = v(0, -300, 100); // thumb dragged past the rim
+  assert.ok(past.x === 0 && Math.abs(past.y + 1) < 1e-9);
+  const diagonal = v(300, 300, 100);
+  assert.ok(Math.abs(Math.hypot(diagonal.x, diagonal.y) - 1) < 1e-9);
+});

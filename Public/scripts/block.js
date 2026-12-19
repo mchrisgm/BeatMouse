@@ -149,9 +149,9 @@ class Block {
         edge.x = edge.x + width / 2;
         edge.y = edge.y + height / 2;
 
-        // Mouse movement per frame shrinks as the frame rate rises, so scale it to a 60 fps frame
-        // to score the same swing the same on every screen.
-        let h = createVector(100 * (mouseX - pmouseX), 100 * (mouseY - pmouseY)).mult(1000 / 60 / Math.max(deltaTime, 1));
+        // Movement per frame shrinks as the frame rate rises, so scale it to a 60 fps frame, and to a
+        // 1080 px tall screen, so the same swing scores the same on a phone and a monitor.
+        let h = createVector(100 * (blade.x - blade.px), 100 * (blade.y - blade.py)).mult((1000 / 60 / Math.max(deltaTime, 1)) * (1080 / height));
 
         let hitboxOffsetB;
         if (this.type == 3) {
@@ -172,7 +172,7 @@ class Block {
         let centerY = (downY + upY) / 2;
 
         // A fast swipe can jump over the box between two frames, so test the whole segment.
-        let swipe = swipePointInBox(pmouseX, pmouseY, mouseX, mouseY,
+        let swipe = swipePointInBox(blade.px, blade.py, blade.x, blade.y,
           Math.min(leftX, rightX), Math.max(leftX, rightX), Math.min(downY, upY), Math.max(downY, upY));
         let mx = swipe.x, my = swipe.y;
 
