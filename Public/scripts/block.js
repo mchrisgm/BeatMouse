@@ -35,13 +35,11 @@ class Block {
       (-(this.time / beatLength) * 100 * this.size * 100)+300
     );
     
-    this.vel = createVector(0,0,0);
+    this.z0 = this.pos.z;
 
     this.hit = false;
     this.missed = false;
     this.score = 0;
-
-    this.sliceSound = new Sound(sliceFile);
 
     switch (this.cutDirection) {
       case 0:
@@ -75,9 +73,13 @@ class Block {
 
   }
 
-  move(){
-    this.vel.z = objectVelocity;
-    this.pos.add(this.vel);
+  // t is seconds into the song, so notes stay locked to the music whatever the frame rate.
+  move(t) {
+    this.pos.z = this.z0 + t * noteSpeed;
+  }
+
+  isDone() {
+    return this.hit || this.missed || cam.centerZ - this.pos.z <= -2000;
   }
 
   display() { //Display block
@@ -137,12 +139,6 @@ class Block {
     if (!this.hit && !this.missed) {
       if (cam.centerZ - this.pos.z < -200  && cam.centerZ - this.pos.z > -1000 ) {
 
-        if ((options.slice_Volume.value / 100) <= 0) {
-          this.sliceSound.setVolume(0);
-        } else {
-          this.sliceSound.setVolume((options.slice_Volume.value / 100));
-        }
-
         let v = screenPosition(this.pos);
         v.x = v.x + width / 2;
         v.y = v.y + height / 2;
@@ -153,7 +149,9 @@ class Block {
         edge.x = edge.x + width / 2;
         edge.y = edge.y + height / 2;
 
-        let h = createVector(100 * (mouseX - pmouseX), 100 * (mouseY - pmouseY));
+        // Mouse movement per frame shrinks as the frame rate rises, so scale it to a 60 fps frame
+        // to score the same swing the same on every screen.
+        let h = createVector(100 * (mouseX - pmouseX), 100 * (mouseY - pmouseY)).mult(1000 / 60 / Math.max(deltaTime, 1));
 
         let hitboxOffsetB;
         if (this.type == 3) {
@@ -250,7 +248,7 @@ class Block {
                 let s = map(h.mag(), minSOffset, maxSOffset, 0, 100);
                 if (s > 100) { s = 100; }
                 this.score = s + slicePoint(this.cutDirection);
-                this.sliceSound.play();
+                playSlice();
               }
             }
             else if (this.cutDirection == 1) {
@@ -259,7 +257,7 @@ class Block {
                 let s = map(h.mag(), minSOffset, maxSOffset, 0, 100);
                 if (s > 100) { s = 100; }
                 this.score = s + slicePoint(this.cutDirection);
-                this.sliceSound.play();
+                playSlice();
               }
             }
             else if (this.cutDirection == 2) {
@@ -268,7 +266,7 @@ class Block {
                 let s = map(h.mag(), minSOffset, maxSOffset, 0, 100);
                 if (s > 100) { s = 100; }
                 this.score = s + slicePoint(this.cutDirection);
-                this.sliceSound.play();
+                playSlice();
               }
             }
             else if (this.cutDirection == 3) {
@@ -277,7 +275,7 @@ class Block {
                 let s = map(h.mag(), minSOffset, maxSOffset, 0, 100);
                 if (s > 100) { s = 100; }
                 this.score = s + slicePoint(this.cutDirection);
-                this.sliceSound.play();
+                playSlice();
               }
             }
             else if (this.cutDirection == 4) {
@@ -286,7 +284,7 @@ class Block {
                 let s = map(h.mag(), minSOffset, maxSOffset, 0, 100);
                 if (s > 100) { s = 100; }
                 this.score = s + slicePoint(this.cutDirection);
-                this.sliceSound.play();
+                playSlice();
               }
             }
             else if (this.cutDirection == 5) {
@@ -295,7 +293,7 @@ class Block {
                 let s = map(h.mag(), minSOffset, maxSOffset, 0, 100);
                 if (s > 100) { s = 100; }
                 this.score = s + slicePoint(this.cutDirection);
-                this.sliceSound.play();
+                playSlice();
               }
             }
             else if (this.cutDirection == 6) {
@@ -304,7 +302,7 @@ class Block {
                 let s = map(h.mag(), minSOffset, maxSOffset, 0, 100);
                 if (s > 100) { s = 100; }
                 this.score = s + slicePoint(this.cutDirection);
-                this.sliceSound.play();
+                playSlice();
               }
             }
             else if (this.cutDirection == 7) {
@@ -313,7 +311,7 @@ class Block {
                 let s = map(h.mag(), minSOffset, maxSOffset, 0, 100);
                 if (s > 100) { s = 100; }
                 this.score = s + slicePoint(this.cutDirection);
-                this.sliceSound.play();
+                playSlice();
               }
             }
             else if (this.cutDirection == 8) {
@@ -321,7 +319,7 @@ class Block {
               let s = map(h.mag(), minSOffset, maxSOffset, 0, 100);
               if (s > 100) { s = 100; }
               this.score = s + slicePoint(this.cutDirection);
-              this.sliceSound.play();
+              playSlice();
             }
           }
         }
@@ -332,46 +330,17 @@ class Block {
           }
           this.score = Math.floor(this.score);
 
-          let scoreEl = document.createElement('div');
-          scoreEl.style.position = "absolute";
-          scoreEl.style.left = centerX + "px";
-          scoreEl.style.bottom = "30%";
-          scoreEl.style.textAlign = "left";
-          scoreEl.style.color = this.color.toString();
-          scoreEl.style.fontSize = "2vw";
-          scoreEl.innerHTML = this.score;
-          this.color.setRed(this.color.levels[0] + 30);
-          this.color.setGreen(this.color.levels[1] + 30);
-          this.color.setBlue(this.color.levels[2] + 30);
-          scoreEl.style.webkitTextStroke = "1px " + this.color.toString();
-          document.body.appendChild(scoreEl);
-
-          jQuery(scoreEl).fadeOut("slow", function() {
-            jQuery(this).remove();
-          });
+          const [r, g, b] = this.color.levels;
+          showPopup(this.score, centerX, this.color.toString(), `rgb(${r + 30}, ${g + 30}, ${b + 30})`);
         }
 
       }
 
       if (this.type != 3 && cam.centerZ - this.pos.z < -1000) {
           this.missed = true;
-          this.sliceSound.destruct();
-          this.score = 0;
+            this.score = 0;
 
-          let scoreEl = document.createElement('div');
-          scoreEl.style.position = "absolute";
-          scoreEl.style.left = window.innerWidth/2 + "px";
-          scoreEl.style.bottom = "30%";
-          scoreEl.style.textAlign = "center";
-          scoreEl.style.color = "pink";
-          scoreEl.style.fontSize = "2vw";
-          scoreEl.innerHTML = "Miss";
-          scoreEl.style.webkitTextStroke = "1px red";
-          document.body.appendChild(scoreEl);
-
-          jQuery(scoreEl).fadeOut("slow", function() {
-            jQuery(this).remove();
-          });
+          showPopup("Miss", width / 2, "pink", "red");
 
         }
 
@@ -379,7 +348,6 @@ class Block {
 
       if (this.hit && this.type == 3) {
         this.missed = true;
-        this.sliceSound.destruct();
         this.score = 0;
       }
 

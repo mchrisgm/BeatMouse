@@ -1,261 +1,263 @@
-function logo() {
-  push();
-  translate(0, -800 + 180 / 3, -400);
-  rotateX(-0.25);
-  fill(255, 0, 0);
-  textFont(neonFont);
-  textSize(180);
-  textStyle(BOLD);
-  textAlign(CENTER)
-  shininess(1);
-  text("Beat", 0, 0);
-  pop();
+// Menus and the HUD are plain HTML over the canvas. The canvas only draws the 3D scene,
+// and the DOM is touched only when a value actually changes.
 
-  push();
-  translate(0, -600 + 180 / 3, -400);
-  rotateX(-0.3);
-  fill(0, 0, 255);
-  textFont(neonFont);
-  textSize(180);
-  textStyle(BOLD);
-  textAlign(CENTER)
-  shininess(1);
-  text("Mouse", 0, 0);
-  pop();
+const $ = (id) => document.getElementById(id);
+const uiCache = {};
+
+// Runs `apply` only when `value` differs from last frame's.
+function setIfChanged(key, value, apply) {
+  if (uiCache[key] === value) return;
+  uiCache[key] = value;
+  apply(value);
 }
 
-function settings(p, r) {
-  //Settings menu
-  push();
-  translate(p.x, p.y, p.z);
-  rotateY(r.y);
-  rotateX(r.x);
-  rotateZ(r.z);
-  fill(60, 135, 235, 200);
-  plane(750, 550, 2, 2)
-  pop();
-  new clickText(createVector(p.x, p.y - 200, p.z), createVector(r.x, r.y, r.z), 100, "Settings", false, false).display();
+const formatScore = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+const displayName = (name) => name.replaceAll('_', ' ');
 
-  new Slider(createVector(p.x + 200, p.y - 50, p.z + 1), r, 200, 20, color(255, 255, 255), options.song_Volume.value, function() {
-    options.song_Volume.value = this.slideValue;
-    saveOptions();
-  }).display();
+function initUi() {
+  for (const [id, key] of [['song-volume', 'song_Volume'], ['slice-volume', 'slice_Volume']]) {
+    const input = $(id);
+    input.value = options[key].value;
+    $(id + '-value').textContent = Math.round(options[key].value);
+    input.addEventListener('input', () => {
+      options[key].value = Number(input.value);
+      $(id + '-value').textContent = input.value;
+      if (key == 'song_Volume' && song_audio) song_audio.setVolume(options.song_Volume.value / 100);
+      saveOptions();
+    });
+  }
 
-  new clickText(createVector(p.x, p.y - 60, p.z + 1), r, 50, "Song Volume                                                        ", false, false).display();
+  $('start-button').addEventListener('click', () => {
+    unlockAudio();
+    strt = true;
+    $('song-search').focus();
+  });
+  $('song-search').addEventListener('input', renderSongList);
+  $('custom-song').addEventListener('click', () => $('file-selector').click());
+  $('play-button').addEventListener('click', () => { unlockAudio(); startMap(); });
 
-  new Slider(createVector(p.x + 200, p.y, p.z + 1), r, 200, 20, color(255, 255, 255), options.slice_Volume.value, function() {
-    options.slice_Volume.value = this.slideValue;
-    saveOptions();
-  }).display();
+  $('pause-continue').addEventListener('click', () => { paused = false; });
+  $('pause-restart').addEventListener('click', () => { leaveSong(); startMap(); });
+  $('pause-menu').addEventListener('click', () => { leaveSong(); returnMenu(); });
+  $('results-ok').addEventListener('click', returnMenu);
+  $('results-restart').addEventListener('click', startMap);
 
-  new clickText(createVector(p.x, p.y, p.z + 1), r, 50, "Slice Volume                                                        ", false, false).display();
+  $('logout-button').addEventListener('click', () => {
+    fetch('/api/logout', { method: 'POST' }).finally(() => { window.location.href = '/'; });
+  });
 
+  renderAccount();
 }
 
-function leaderboard(p, r) {
-  //Leaderboard menu
-  push();
-  translate(p.x, p.y, p.z);
-  rotateY(r.y);
-  rotateX(r.x);
-  rotateZ(r.z);
-  fill(60, 135, 235, 200);
-  plane(750, 550, 2, 2)
-  pop();
-  new clickText(createVector(p.x, p.y - 200, p.z), createVector(r.x, r.y, r.z), 100, "Leaderboard", false, false).display();
+function leaveSong() {
+  song_audio.stop();
+  sp = false;
+  paused = false;
+}
 
-  refreshLeaderboard(false);
-  if (customSong) {
-    new clickText(createVector(p.x, p.y - 80, p.z + 1), r, 40, "No leaderboard for custom songs", false, false).display();
-  } else if (leaderboardEntries.length == 0) {
-    new clickText(createVector(p.x, p.y - 80, p.z + 1), r, 40, "No scores yet for " + (selected_difficulty || "this song"), false, false).display();
-  } else {
-    for (let i = 0; i < Math.min(leaderboardEntries.length, 5); i++) {
-      const e = leaderboardEntries[i];
-      const name = e.name.length > 18 ? e.name.substring(0, 18) + "..." : e.name;
-      new clickText(createVector(p.x, p.y - 120 + i * 50, p.z + 1), r, 40, (i + 1) + ". " + name + "   " + e.score, false, false).display();
+function returnMenu() {
+  canvasState = MENU;
+}
+
+function renderAccount() {
+  $('login-link').hidden = loggedIn;
+  $('account-name').hidden = !loggedIn;
+  $('logout-button').hidden = !loggedIn;
+  if (loggedIn) $('account-name').textContent = 'Logged in as ' + userInfo.name;
+}
+
+function filteredSongs() {
+  const query = $('song-search').value.trim();
+  if (!query) return songs;
+  return new Fuse(songs, { keys: ['name', 'meta.title', 'meta.artist'] }).search(query).map((r) => r.item);
+}
+
+function renderSongList() {
+  const list = $('song-list');
+  list.replaceChildren();
+  for (const song of filteredSongs()) {
+    const li = document.createElement('li');
+    const button = document.createElement('button');
+    button.textContent = song.meta && song.meta.title ? song.meta.title : displayName(song.name);
+    if (song.meta && song.meta.artist) {
+      const artist = document.createElement('span');
+      artist.className = 'muted';
+      artist.textContent = song.meta.artist;
+      button.append(artist);
     }
+    button.setAttribute('aria-pressed', String(!customSong && selected_Song == song));
+    button.addEventListener('click', async () => {
+      if (loading || downloadingSong) return;
+      selected_Song = song;
+      options['song_Name'] = song.name;
+      saveOptions();
+      renderSongList();
+      await loadSong(song);
+    });
+    li.append(button);
+    list.append(li);
+  }
+  if (list.children.length == 0) {
+    const li = document.createElement('li');
+    li.className = 'muted';
+    li.textContent = songs.length ? 'No songs match' : 'No songs yet';
+    list.append(li);
+  }
+}
+
+let coverUrl = null;
+
+// Called after a song's files have loaded.
+function renderSongInfo() {
+  if (coverUrl) URL.revokeObjectURL(coverUrl);
+  const cover = songFiles.get(song_infoDat['_coverImageFilename']);
+  coverUrl = cover ? URL.createObjectURL(cover) : null;
+  $('song-cover').hidden = !coverUrl;
+  if (coverUrl) $('song-cover').src = coverUrl;
+
+  $('song-title').textContent = song_infoDat['_songName'];
+  $('song-artist').textContent = 'By ' + song_infoDat['_songAuthorName'];
+  renderDifficulties();
+  renderSongList();
+}
+
+function renderDifficulties() {
+  const box = $('difficulty-list');
+  box.replaceChildren();
+  for (const diff of difficulties) {
+    const button = document.createElement('button');
+    button.textContent = diff.name;
+    button.setAttribute('aria-pressed', String(diff.name == selected_difficulty));
+    button.addEventListener('click', () => selectDifficulty(diff.name));
+    box.append(button);
+  }
+  const stats = ['BPM ' + Math.round(song_infoDat['_beatsPerMinute'])];
+  if (beatmap) stats.push(beatmap['_notes'].length + ' notes');
+  $('song-stats').textContent = stats.join(' · ');
+}
+
+// Per frame: show the right screen and copy changed numbers into the DOM.
+function syncUi() {
+  const inGame = canvasState == GAME;
+  setIfChanged('screen', canvasState, (state) => {
+    $('menu').hidden = state != MENU;
+    $('hud').hidden = state != GAME;
+    $('results').hidden = state != ENDSCREEN;
+    if (state == ENDSCREEN) renderResults();
+    if (state == MENU) refreshLeaderboard(true);
+  });
+
+  if (canvasState == MENU) {
+    setIfChanged('started', strt, (started) => {
+      $('start-view').hidden = started;
+      $('song-view').hidden = !started;
+    });
+    setIfChanged('preloaded', prld, (ready) => { $('start-button').hidden = !ready; $('loading-text').hidden = ready; });
+    if (!prld) setIfChanged('preloadPct', loadingPercent(), (pct) => { $('loading-text').textContent = 'Loading ' + pct + '%'; });
+
+    const status = loading ? 'Loading ' + loadingPercent() + '%' : downloadingSong ? 'Downloading song…' : '';
+    setIfChanged('songStatus', status, (text) => { $('song-status').textContent = text; });
+    setIfChanged('canPlay', Boolean(loaded && beatmap && !downloadingSong && !loading), (can) => {
+      $('play-button').disabled = !can;
+      $('play-button').textContent = selected_difficulty || !loaded ? 'Play' : 'Pick a difficulty';
+    });
+    refreshLeaderboard(false);
   }
 
-  if (!loggedIn) {
-    new clickText(createVector(p.x, p.y + 170, p.z), createVector(r.x, r.y, r.z), 60, "Log in with Discord", function() {
-      window.location.href = loginURL;
-    }, false).display();
-  } else {
-    new clickText(createVector(p.x - 150, p.y + 200, p.z), createVector(r.x, r.y, r.z), 50, "Logged in as: " + userInfo.name, false, false).display();
-    new clickText(createVector(p.x - 320, p.y - 180, p.z), createVector(r.x, r.y, r.z), 40, "Log out", function() {
-      loggedIn = false;
-      fetch("/api/logout", { method: "POST" }).finally(() => { window.location.href = "/"; });
-    }, false).display();
+  const counting = inGame && intro;
+  setIfChanged('countdown', counting ? 3 - Math.floor(intro_time) : 0, (n) => {
+    $('countdown').hidden = n <= 0;
+    $('countdown').textContent = n;
+  });
+  setIfChanged('paused', inGame && !intro && (paused || !sp), (show) => { $('pause').hidden = !show; });
+
+  if (inGame) {
+    setIfChanged('combo', combo, (v) => { $('hud-combo').textContent = v; });
+    setIfChanged('score', score, (v) => { $('hud-score').textContent = formatScore(v); });
+    setIfChanged('multi', comboMulti, (v) => { $('hud-multiplier').textContent = v; });
   }
+}
+
+function loadingPercent() {
+  return maxFilesLoaded ? Math.floor(filesLoaded * 100 / maxFilesLoaded) : 0;
+}
+
+function renderResults() {
+  $('results-song').textContent = song_infoDat['_songName'];
+  $('results-artist').textContent = song_infoDat['_songAuthorName'];
+  $('results-difficulty').textContent = 'Difficulty: ' + selected_difficulty;
+  $('results-cuts').textContent = hit + ' / ' + noteCount;
+  $('results-score').textContent = formatScore(score);
+  $('results-best').textContent = '';
+}
+
+function renderLeaderboard() {
+  const list = $('leaderboard-list');
+  list.replaceChildren();
+  for (const e of leaderboardEntries.slice(0, 5)) {
+    const li = document.createElement('li');
+    const name = document.createElement('span');
+    name.textContent = e.name;
+    const points = document.createElement('span');
+    points.className = 'score-color';
+    points.textContent = formatScore(e.score);
+    li.append(name, points);
+    list.append(li);
+  }
+  const empty = customSong ? 'No leaderboard for songs from your computer'
+    : leaderboardEntries.length == 0 ? 'No scores yet for ' + (selected_difficulty || 'this song') : '';
+  $('leaderboard-empty').textContent = empty;
+  $('leaderboard-empty').hidden = !empty;
 }
 
 // Fetches the top scores when the selected song or difficulty changes.
 function refreshLeaderboard(force) {
-  if (customSong || !selected_Song || !selected_difficulty) return;
-  const key = selected_Song.name + "/" + selected_difficulty;
+  const key = customSong || !selected_Song || !selected_difficulty ? null : selected_Song.name + '/' + selected_difficulty;
   if (key == leaderboardKey && !force) return;
   leaderboardKey = key;
   leaderboardEntries = [];
-  const query = "song=" + encodeURIComponent(selected_Song.name) + "&difficulty=" + encodeURIComponent(selected_difficulty);
-  fetch("/api/scores?" + query)
+  renderLeaderboard();
+  if (!key) return;
+  const query = 'song=' + encodeURIComponent(selected_Song.name) + '&difficulty=' + encodeURIComponent(selected_difficulty);
+  fetch('/api/scores?' + query)
     .then((res) => res.ok ? res.json() : { scores: [] })
-    .then((data) => { if (leaderboardKey == key) leaderboardEntries = data.scores; })
+    .then((data) => {
+      if (leaderboardKey != key) return;
+      leaderboardEntries = data.scores;
+      renderLeaderboard();
+    })
     .catch((e) => console.error(e));
 }
 
 function submitScore() {
   if (!loggedIn || customSong || scoreSubmitted || !selected_Song) return;
   scoreSubmitted = true;
-  fetch("/api/scores", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
+  fetch('/api/scores', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ song: selected_Song.name, difficulty: selected_difficulty, score: score, hit: hit, notes: noteCount }),
   })
-    .then(() => refreshLeaderboard(true))
-    .catch((e) => console.error("Could not save score", e));
+    .then((res) => res.ok ? res.json() : null)
+    .then((result) => {
+      if (result) $('results-best').textContent = result.improved ? 'New personal best!' : 'Your best: ' + formatScore(result.best);
+      refreshLeaderboard(true);
+    })
+    .catch((e) => console.error('Could not save score', e));
 }
 
-function mainMenu(p, r) {
-  //Main menu
-  push();
-  translate(p.x, p.y, p.z);
-  rotateX(r.x);
-  rotateY(r.y);
-  rotateZ(r.z);
-  fill(60, 135, 235, 200);
-  plane(900, 750, 2, 2);
-  pop();
+// Floating "+score" and "Miss" labels, reused from a small pool.
+const popupPool = [];
 
-  if (!prld && !strt) {
-    new clickText(p, r, 200, "Loading " + Math.floor(filesLoaded * 100 / maxFilesLoaded) + "%", false, false).display();
-  } else if (prld && !strt) {
-    new clickText(p, r, 300, "Start", function() {
-      strt = true;
-    }, false).display();
-  }
-  if (strt) {
-    scrollMenu(p, r);
-  }
-}
-
-let focusedSearchbar = false;
-let searchText = "";
-
-function scrollMenu(p, r) {
-  let lst = displaySongs();
-  p.y -= 300;
-  let ys = [35, 100, 200, 300, 400, 500, 565];
-  let xOffset = 270;
-
-  if (loaded) {
-    displaySongInfo(p, r);
-  } else {
-    new clickText(createVector(p.x + 200, p.y + ys[3], p.z), r, 100, "Loading " + Math.floor(filesLoaded * 100 / maxFilesLoaded) + "%", false, false).display();
-  }
-
-  p.x -= xOffset;
-
-  new clickText(createVector(p.x, p.y + ys[0], p.z), r, 80, "^", function() {
-    if (scrollIdx > 0) {
-      scrollIdx -= 0.2;
-    }
-  }, false, false).display();
-
-  for (let i = 0; i < lst.length; i++) {
-    let nme;
-    if (song_infoDat['_songName'].length > 15) {
-      nme = song_infoDat['_songName'].substring(0, 15);
-    } else { nme = song_infoDat['_songName']; }
-
-    if (nme.replaceAll("_", " ") == lst[i].txt) {
-      lst[i].highlight = true;
-      lst[i].border = true;
-    } else {
-      lst[i].highlight = false;
-      lst[i].border = false;
-    }
-    lst[i].pos = createVector(p.x, p.y, p.z);
-    lst[i].pos.y += ys[i + 1];
-    lst[i].rot = r;
-    lst[i].calcB();
-    lst[i].display();
-  }
-  
-  new clickText(createVector(p.x, p.y + ys[6], p.z), r, 80, "v", function() {
-    if (scrollIdx < songs.length - 4) {
-      scrollIdx += 0.2;
-    }
-  }, false, false).display();
-
-
-  new clickText(createVector(p.x + 130, p.y - 20, p.z), r, 70, "Search:", function() {
-  }, false, false).display();
-
-  
-  new textField(createVector(p.x + 450, p.y - 20, p.z), r, 70, "enter text...", searchText, function() {
-    focusedSearchbar = this.focused;  
-  }, function(){
-    focusedSearchbar = this.focused;
-  }, true, false, focusedSearchbar).display();
-}
-
-function displaySongInfo(p, r) {
-  //Cover image
-  push();
-  translate(p.x + 275, p.y + 140, p.z + 1);
-  texture(song_cover);
-  plane(200, 200, 2, 2);
-  pop();
-
-  //Modes
-  let ys = [100, 180, 260, 340, 420];
-  for (let i = 0; i < difficulties.length; i++) {
-    if (selected_difficulty == difficulties[i].txt) {
-      difficulties[i].highlight = true;
-      difficulties[i].border = true;
-    } else {
-      difficulties[i].highlight = false;
-      difficulties[i].border = false;
-    }
-    difficulties[i].pos = createVector(p.x, p.y + 20, p.z);
-    difficulties[i].pos.y += ys[i];
-    difficulties[i].rot = r;
-    difficulties[i].calcB();
-    difficulties[i].display();
-  }
-
-  //Text and lines
-  push();
-  translate(p.x, p.y, p.z);
-  rotateX(r.x);
-  rotateY(r.y);
-  rotateZ(r.z);
-  stroke(255);
-  strokeWeight(5);
-  line(-100, 50, -100, 550);
-  line(100, 50, 100, 550);
-  pop();
-
-  let nme = song_infoDat['_songName'].substring(0, 16);
-  let authr = song_infoDat['_songAuthorName'].substring(0, 14);
-
-  new clickText(createVector(p.x + 275, p.y + 275, p.z + 1), r, 60, nme, false, false).display();
-  new clickText(createVector(p.x + 275, p.y + 325, p.z + 1), r, 60, "By " + authr, false, false).display();
-  new clickText(createVector(p.x + 275, p.y + 375, p.z + 1), r, 60, "BPM: " + parseInt(song_infoDat['_beatsPerMinute']), false, false).display();
-
-  if (beatmap) {
-    let noteNmr = beatmap['_notes'].length;
-    new clickText(createVector(p.x + 275, p.y + 425, p.z + 1), r, 60, "Notes: " + parseInt(noteNmr), false, false).display();
-    if (!downloadingSong) {
-      new clickText(createVector(p.x + 275, p.y + 525, p.z + 1), r, 100, "Play", function() {
-        startMap();
-      }, true).display();
-    } else {
-      new clickText(createVector(p.x + 275, p.y + 525, p.z + 1), r, 80, "Downloading", false, true).display();
-    }
-
-  }
+function showPopup(text, x, color, outline) {
+  const el = popupPool.pop() || document.createElement('div');
+  el.className = 'popup';
+  el.textContent = text;
+  el.style.left = x + 'px';
+  el.style.color = color;
+  el.style.webkitTextStroke = '1px ' + outline;
+  $('popups').append(el);
+  el.animate([{ opacity: 1, transform: 'translate(-50%, 0)' }, { opacity: 0, transform: 'translate(-50%, -40px)' }], { duration: 600, easing: 'ease-out' })
+    .onfinish = () => { el.remove(); popupPool.push(el); };
 }
 
 function platform() {
@@ -263,7 +265,7 @@ function platform() {
   push();
   translate(0, -80, 80);
   fill(40);
-  stroke(50)
+  stroke(50);
   push();
   translate(0, 190, -2800);
   box(290, 21, 6000);
@@ -286,102 +288,3 @@ function platform() {
   pop();
   pop();
 }
-
-
-
-function results(p, r) {
-  hideTrail();
-  //Main menu
-  push();
-  translate(p.x, p.y, p.z);
-  rotateX(r.x);
-  rotateY(r.y);
-  rotateZ(r.z);
-  fill(60, 135, 235, 200);
-  plane(1000, 600, 2, 2);
-  pop();
-
-  new clickText(createVector(p.x, p.y - 250, p.z + 1), r, 80, "LEVEL FINISHED", false, false, color(255, 53, 25)).display();
-  new clickText(createVector(p.x, p.y - 160, p.z + 1), r, 80, song_infoDat['_songName'].toUpperCase(), false, false).display();
-  new clickText(createVector(p.x, p.y - 110, p.z + 1), r, 40, song_infoDat['_songAuthorName'].toUpperCase(), false, false, color(130, 130, 130)).display();
-  new clickText(createVector(p.x, p.y - 50, p.z + 1), r, 60, "DIFFICULTY - " + selected_difficulty.toUpperCase(), false, false).display();
-  new clickText(createVector(p.x, p.y, p.z + 1), r, 45, "SCORE", false, false, color(130, 130, 130)).display();
-  let sc = (score + '').split('').reverse().join('').replace(/(\d{1,3})/gm, '$1 ').trim().split('').reverse().join('');
-  new clickText(createVector(p.x, p.y + 60, p.z + 1), r, 100, sc, false, false, color(144, 204, 245)).display();
-  new clickText(createVector(p.x - 300, p.y + 20, p.z + 1), r, 45, "GOOD CUTS", false, false, color(130, 130, 130)).display();
-  new clickText(createVector(p.x - 340, p.y + 70, p.z + 1), r, 70, hit, false, false).display();
-  new clickText(createVector(p.x - 260, p.y + 75, p.z + 1), r, 45, "/" + noteCount, false, false).display();
-  new clickText(createVector(p.x, p.y + 200, p.z + 1), r, 80, "OK", function() {
-    returnMenu();
-  }, false).display();
-  new clickText(createVector(p.x - 200, p.y + 200, p.z + 1), r, 80, "RESTART", function() {
-    startMap();
-  }, false).display();
-
-}
-
-function returnMenu() {
-  canvasState = MENU;
-}
-
-function countdown(time) {
-  new clickText(createVector(0, 0, -300), createVector(0, 0, 0), 200, time, false, false).display();
-}
-
-function pauseMenu(p, r) {
-  hideTrail();
-  //Main menu
-  push();
-  translate(p.x, p.y, p.z);
-  rotateX(r.x);
-  rotateY(r.y);
-  rotateZ(r.z);
-  fill(60, 135, 235, 200);
-  plane(600, 200, 2, 2);
-  pop();
-
-
-  new clickText(createVector(p.x, p.y - 70, p.z + 1), r, 60, "PAUSED", false, false, color(255, 53, 25)).display();
-
-  new clickText(createVector(p.x - 200, p.y + 50, p.z + 1), r, 50, "MAIN MENU", function() {
-    song_audio.stop();
-    sp = false;
-    paused = false;
-    returnMenu();
-  }, false).display();
-  new clickText(createVector(p.x, p.y + 50, p.z + 1), r, 50, "RESTART", function() {
-    song_audio.stop();
-    sp = false;
-    paused = false;
-    startMap();
-  }, false).display();
-  new clickText(createVector(p.x + 200, p.y + 50, p.z + 1), r, 50, "CONTINUE", function() {
-    paused = false;
-  }, false).display();
-
-}
-
-function scorePlane(p, r) {
-
-  new clickText(createVector(p.x - 600, p.y - 100, p.z + 1), r, 60, "COMBO", false, false).display();
-  new clickText(createVector(p.x - 600, p.y - 20, p.z + 1), r, 100, combo, false, false).display();
-
-  let sc = (score + '').split('').reverse().join('').replace(/(\d{1,3})/gm, '$1 ').trim().split('').reverse().join('');
-  new clickText(createVector(p.x - 600, p.y + 70, p.z + 1), r, 80, sc, false, false).display();
-
-  new clickText(createVector(p.x + 555, p.y - 50, p.z + 1), r, 50, "x", false, false).display();
-  new clickText(createVector(p.x + 600, p.y - 20, p.z + 1), r, 150, comboMulti, false, false).display();
-
-  push();
-  translate(p.x, p.y, p.z);
-  rotateX(r.x);
-  rotateY(r.y);
-  rotateZ(r.z);
-  noFill();
-  stroke(70)
-  strokeWeight(7);
-  ellipse(p.x + 600, p.y - 20, 150, 150);
-  pop();
-
-}
-

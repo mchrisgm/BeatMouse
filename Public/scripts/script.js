@@ -1,40 +1,55 @@
-let beatFont;
-let neonFont;
-
 let mineModel;
 let blockModelDir;
 let blockModelCen;
 
 let userInfo;
-let userAvatar = new Image();
 
 p5.disableFriendlyErrors = true;
 
+// The game was laid out for 1920x1080 with p5's old default camera. Keep that camera at
+// every window size, so hit zones and note distances are the same for everyone.
+const DESIGN_EYE_Z = 540 / Math.tan(Math.PI / 6);
+
+function applyPerspective() {
+  perspective(Math.PI / 3, width / height, DESIGN_EYE_Z / 10, DESIGN_EYE_Z * 10);
+}
+
+function resetCamera() {
+  cam = createCamera();
+  cam.camera(0, 0, DESIGN_EYE_Z, 0, 0, 0, 0, 1, 0);
+  applyPerspective();
+  tiltRotation = 0;
+}
+
 async function preload() {
-  beatFont = loadFont('styles/Teko-Regular.ttf');
-  neonFont = loadFont('styles/NeonTubes2.otf');
-
   loadOptions();
-
-  localStorage.removeItem('userData'); // old login data, the session is a cookie now
-  userInfo = await getMe();
-  loggedIn = Boolean(userInfo);
-
-  let listGettingPromise = getList();
-  songs = await listGettingPromise;
-  songs.sort((a, b) => a.name.localeCompare(b.name));
-
-  // Fall back to the first song when the saved one was removed or renamed.
-  selected_Song = songs.find((s) => s.name == options['song_Name']) || songs[0];
-  options['song_Name'] = selected_Song ? selected_Song.name : '';
 
   mineModel = loadModel('assets/mine.obj');
   blockModelDir = loadModel('assets/block-directional.obj');
   blockModelCen = loadModel('assets/block-center.obj');
 
-  sliceFile = await getSoundFile('sounds/HitShortRight2.ogg');
+  localStorage.removeItem('userData'); // old login data, the session is a cookie now
+  const [me, list] = await Promise.all([
+    getMe(),
+    getList().catch((e) => { console.error(e); return []; }),
+  ]);
+  userInfo = me;
+  loggedIn = Boolean(userInfo);
+  renderAccount();
 
-  await loadSong(selected_Song);
+  songs = list.sort((a, b) => a.name.localeCompare(b.name));
+  // Fall back to the first song when the saved one was removed or renamed.
+  selected_Song = songs.find((s) => s.name == options['song_Name']) || songs[0];
+  options['song_Name'] = selected_Song ? selected_Song.name : '';
+  renderSongList();
+
+  try {
+    sliceBuffer = await loadSoundBuffer('sounds/HitShortRight2.ogg');
+  } catch (e) {
+    console.error(e);
+  }
+
+  if (selected_Song) await loadSong(selected_Song);
 
   prld = true;
 }
@@ -45,16 +60,14 @@ function setup() {
   };
 
   canvas = createCanvas(innerWidth, innerHeight, WEBGL);
-  cam = createCamera();
+  resetCamera();
 
-  addScreenPositionFunction();
   smooth();
-
   background(0);
 
-  fpsCounter = document.createElement('p');
-  fpsCounter.id = 'fps';
-  document.body.appendChild(fpsCounter);
+  fpsCounter = document.getElementById('fps');
+  resizeTrail();
+  initUi();
 
   stp = true;
 }
@@ -63,12 +76,10 @@ function draw() {
   background(0);
   player_movement();
 
-  fpsCounter.innerText = Math.floor(frameRate());
+  if (frameCount % 30 == 0) fpsCounter.textContent = Math.round(frameRate());
 
-  let xSc = window.innerWidth / 1920;
-  let ySc = window.innerHeight / 1080;
-
-  scale(xSc, ySc, 1);
+  // The camera already scales with height; stretch x so the 16:9 layout fills wider or narrower windows.
+  scale((width / 1920) / (height / 1080), 1, 1);
 
   pointLight(255, 255, 255, 0, 0, 800);
 
@@ -81,110 +92,51 @@ function draw() {
   plane(600, 650, 2, 2);
   pop();
 
-  switch (canvasState) {
-    case MENU:
-      menu();
-      break;
-    case GAME:
-      game();
-      break;
-    case ENDSCREEN:
-      endScreen();
-      break;
-    case LOADING:
-      break;
-    default:
-      menu();
-      break;
+  if (canvasState == GAME) {
+    game();
+  } else {
+    hideTrail();
   }
+
+  syncUi();
 }
 
 function windowResized() {
-  canvas = createCanvas(innerWidth, innerHeight, WEBGL);
-  cam = createCamera();
-  addScreenPositionFunction();
-}
-
-function menu() {
-  mainMenu(createVector(0, 0, -300), createVector(0, 0, 0));
-
-  settings(
-    createVector(-800 * Math.sin(PI / 2), 0, -800 * Math.cos(PI / 2)),
-    createVector(0, PI / 4, 0)
-  );
-
-  leaderboard(
-    createVector(-800 * Math.sin(-PI / 2), 0, -800 * Math.cos(-PI / 2)),
-    createVector(0, -PI / 4, 0)
-  );
-
-  logo();
+  resizeCanvas(innerWidth, innerHeight);
+  applyPerspective();
+  resizeTrail();
 }
 
 function game() {
   if (intro) {
+    intro_time += deltaTime / 1000;
     if (intro_time >= 3) {
       intro = false;
       sp = true;
-    } else if (intro_time >= 2 && intro_time < 3) {
-      countdown(1);
-    } else if (intro_time >= 1 && intro_time < 2) {
-      countdown(2);
-    } else if (intro_time >= 0 && intro_time < 1) {
-      countdown(3);
     }
-    intro_time += 1 / frameRate();
   }
-
-  scorePlane(createVector(0, 0, -500), createVector(0, 0, 0));
 
   platform();
   displayMap();
 
+  if (canvasState != GAME) return; // the map can end inside displayMap
+
   if (sp && !paused) {
-    objectVelocity =
-      (((bpm / 60) * (1 / beatLength)) / frameRate()) * 100 * 35 * 100;
-    if (song_audio.isPaused()) {
-      song_audio.play();
-    } else if (!song_audio.isPlaying()) {
-      song_audio.play();
-    }
+    if (!song_audio.isPlaying()) song_audio.play();
     if (enableTrail) {
       drawTrail();
     } else {
       hideTrail();
     }
   } else {
-    if (song_audio.isPlaying()) {
-      objectVelocity = 0;
-      song_audio.pause();
-    }
-    if (!intro) {
-      pauseMenu(createVector(0, 0, 300), createVector(0, 0, 0));
-    }
+    if (song_audio.isPlaying()) song_audio.pause();
+    hideTrail();
   }
 }
 
-function endScreen() {
-  results(createVector(0, 0, -300), createVector(0, 0, 0));
-}
-
-function keyPressed(event) {
-  if (keyCode == 32) {
-    //Space
+function keyPressed() {
+  if (keyCode == 32 && canvasState == GAME && !isTyping()) {
     paused = true;
-    if (canvasState == MENU && focusedSearchbar) {
-      searchText += " ";
-    }
-  } else {
-    if (focusedSearchbar) {
-      if (keyCode == 8) {
-        searchText = searchText.substring(0, searchText.length - 1);
-      } else {
-        if(event.keyCode > 20)
-        searchText += event.key;
-      }
-    }
-
+    return false;
   }
 }

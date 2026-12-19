@@ -31,13 +31,11 @@ const default_options = {
 
 let options;
 
-let scrollIdx = 0;
 
 let songs;
 let songFiles;
 let song_infoDat;
 let song_audio;
-let song_cover;
 
 let loading = false;
 let loaded = false;
@@ -58,10 +56,10 @@ let beatmap;
 let indexs = [-90, -30, 30, 90];
 let layers = [55, 5, -45];
 
-let song_volume = 100;
 let beatLength;
+let noteSpeed = 0;
+let firstActive = 0;
 let songDuration;
-let sliceFile;
 
 let fpsCounter;
 
@@ -76,10 +74,8 @@ let leaderboardEntries = [];
 let beats;
 let obstacles;
 
-let objectVelocity;
 let bpm;
 let hitIndicator = true;
-let hitvolume = 70;
 let hitboxOffset = 20;
 let sp = false;
 let displayObstacles = true;

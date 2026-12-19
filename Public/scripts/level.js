@@ -42,9 +42,7 @@ function setEnvironmentSettings() {
 
   let c = levelScheme;
 
-  for (let div of document.getElementsByClassName('trail')) {
-    div.style.background = rgbToHex(c['R'][0], c['R'][1], c['R'][2]);
-  }
+  trailColor = `rgb(${c['R'][0]}, ${c['R'][1]}, ${c['R'][2]})`;
 }
 
 function generateNotes() {
@@ -63,6 +61,8 @@ function generateNotes() {
     beats.push(block);
     if (type != 3) { noteCount += 1; }
   }
+  beats.sort((a, b) => a.time - b.time);
+  firstActive = 0;
 
   // beats.push(new Block(2,1,0,0,1));
 
@@ -95,81 +95,63 @@ function resetStats() {
 
 function stopMusic() {
   song_audio.stop();
-  objectVelocity = 0;
   sp = false;
   canvasState = ENDSCREEN;
   submitScore();
 }
 
-
+function songTime() {
+  return song_audio ? song_audio.time() : 0;
+}
 
 function displayMap() {
-  if (combo <= 8) {
-    comboMulti = combo;
-  } else {
-    comboMulti = 8;
-  }
-  for (let block of beats) {
-    block.move();
-    if (!block.hit && !block.missed && cam.centerZ - block.pos.z < 3000 && cam.centerZ - block.pos.z > -2000) {
-      block.display();
-      block.collision();
-      if (block.missed && block.type != 3) {
-        combos.push(parseInt(combo));
-        combo = 0;
-        missedNotes += 1;
-        if (noFail) {
-          stopMusic();
-        }
-        continue;
-      }
-      if (block.missed && block.type == 3) {
-        combos.push(parseInt(combo));
-        combo = 0;
-        if (noFail) {
-          stopMusic();
-        }
-        continue;
-      }
-      if (block.score > 0) {
-        combo += 1;
-        hit += 1;
-        if (combo == 0) {
-          score += block.score;
-        }
-        else if (combo > 0 && combo <= 7) {
-          score += (block.score * combo);
-        } else {
-          score += (block.score * 8);
-        }
-        score = Math.floor(score);
-        continue;
-      }
+  comboMulti = Math.min(combo, 8);
+  const t = songTime();
+
+  // Notes are sorted by time, so everything before firstActive is done and the loop
+  // can stop at the first note that is still too far away to see.
+  while (firstActive < beats.length && beats[firstActive].isDone()) firstActive++;
+  for (let i = firstActive; i < beats.length; i++) {
+    const block = beats[i];
+    block.move(t);
+    if (cam.centerZ - block.pos.z >= 3000) break;
+    if (block.hit || block.missed || cam.centerZ - block.pos.z <= -2000) continue;
+
+    block.display();
+    block.collision();
+    if (block.missed) {
+      combos.push(combo);
+      combo = 0;
+      if (block.type != 3) missedNotes += 1;
+      if (noFail) stopMusic();
+      continue;
+    }
+    if (block.score > 0) {
+      combo += 1;
+      hit += 1;
+      score = Math.floor(score + block.score * Math.min(combo, 8));
     }
   }
 
   if (displayObstacles) {
-    for (let obstacle of obstacles) {
-      obstacle.move();
-      obstacle.display();
+    for (const obstacle of obstacles) {
+      obstacle.move(t);
+      if (obstacle.isVisible()) obstacle.display();
     }
   }
 }
 
 async function startMap() {
-  if (!downloadingSong) {
-    if(!songFiles.has(song_infoDat['_songFilename'])){
-      await loadAudio(selected_Song, e => {
-      const percentageString = (e.loaded / e.total * 100).toFixed(1) + '%';
-      console.log(percentageString);
-    });
-    }else{
-      await loadAudio();
-    }
-    resetStats();
-    setEnvironmentSettings();
-    generateNotes();
-    windowResized();
-    canvasState = GAME;
+  if (downloadingSong) return;
+  try {
+    await loadAudio(selected_Song);
+  } catch (e) {
+    console.error("Could not load the song audio", e);
+    return;
   }
+  resetStats();
+  setEnvironmentSettings();
+  generateNotes();
+  resetCamera();
+  canvasState = GAME;
 }
