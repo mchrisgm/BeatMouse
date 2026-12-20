@@ -25,7 +25,7 @@ varying vec3 vNormal;
 varying vec3 vViewPos;
 varying vec3 vLocal;
 uniform vec3 uColor;
-uniform float uEmissive;  // 0 lit, 1 glows its own colour
+uniform float uSelfLit;  // 0 lit, 1 glows its own colour
 uniform float uRim;       // fresnel edge glow
 uniform float uAlpha;
 uniform float uFogAmount; // 1 fades fully into the dark at uFog.y
@@ -34,6 +34,7 @@ uniform vec3 uFogColor;
 uniform vec4 uGrid;       // x: on, y: cell size, z: line width, w: brightness
 uniform vec3 uGridColor;
 uniform float uGloss;     // fake sky reflection, for glossy candy-like cubes
+uniform float uCandy;     // 1: notes, a deep coloured body under a clear lacquer that reflects a bright studio
 uniform float uRadial;    // 1: a soft round glow that fades out from the centre of a plane
 uniform float uField;     // 1: a see-through force-field wall (drawn additively, see drawMesh)
 uniform vec3 uSize;       // the box's size in world units, for uField
@@ -64,7 +65,25 @@ void main() {
   // A bright sky band and a sharp studio highlight make lit surfaces look like polished plastic.
   float band = smoothstep(0.55, 0.75, -r.y) * (1.0 - smoothstep(0.85, 0.98, -r.y));
   c += uGloss * (sky * 0.35 + band * 0.9 + pow(max(-r.y, 0.0), 20.0) * 0.8) * mix(vec3(1.0), uColor, 0.3);
-  c = mix(c, uColor, uEmissive);
+  if (uCandy > 0.5) {
+    // Deep body colour, darker where it turns from the light, so the faces read apart.
+    vec3 body = uColor * (0.22 + 0.78 * diff);
+    // The lacquer reflects a dark floor, a bright ceiling and a sharp softbox above; more at grazing angles.
+    float fres = 0.08 + 0.92 * pow(1.0 - max(dot(n, v), 0.0), 4.0);
+    float up = -r.y;
+    vec3 env = mix(uColor * 0.15, vec3(1.0), smoothstep(0.1, 0.8, up));
+    float softbox = smoothstep(0.62, 0.7, up) * (1.0 - smoothstep(0.9, 0.97, up));
+    // Two studio lights glint off the front: a tight one from the upper left and a broad one behind the player.
+    vec3 l2 = normalize(vec3(-0.45, -0.55, 1.0));
+    float glint = pow(max(dot(n, normalize(l2 + v)), 0.0), 140.0) * 1.6 + pow(max(dot(n, normalize(l2 + v)), 0.0), 18.0) * 0.18;
+    // A diagonal sheen across the front face, like a window reflected in the lacquer.
+    float front = smoothstep(0.9, 0.99, vLocal.z);
+    float dg = (vLocal.y - vLocal.x) * 0.7071;
+    float sheen = front * (smoothstep(-0.55, -0.4, dg) * (1.0 - smoothstep(-0.25, -0.1, dg)) * 0.35
+      + smoothstep(-0.05, 0.02, dg) * (1.0 - smoothstep(0.08, 0.15, dg)) * 0.18);
+    c = body + env * fres + vec3(softbox * 0.85 + glint + spec * 0.6 + sheen);
+  }
+  c = mix(c, uColor, uSelfLit);
   float alpha = uAlpha;
   if (uRadial > 0.5) {
     float d = 1.0 - min(1.0, length(vLocal.xy) * 2.0);
@@ -191,13 +210,14 @@ function roundedBox(half, r, m, id, stretch = [1, 1, 1]) {
 function drawMesh(mesh, rgb, o = {}) {
   shader(sceneShader);
   sceneShader.setUniform('uColor', [rgb[0] / 255, rgb[1] / 255, rgb[2] / 255]);
-  sceneShader.setUniform('uEmissive', o.emissive || 0);
+  sceneShader.setUniform('uSelfLit', o.emissive || 0);
   sceneShader.setUniform('uRim', o.rim || 0);
   sceneShader.setUniform('uAlpha', o.alpha == null ? 1 : o.alpha);
   sceneShader.setUniform('uFogAmount', o.fog == null ? 1 : o.fog);
   sceneShader.setUniform('uFog', [o.fogNear || 700, o.fogFar || 4200]);
   sceneShader.setUniform('uFogColor', fogColor);
   sceneShader.setUniform('uGloss', o.gloss || 0);
+  sceneShader.setUniform('uCandy', o.candy ? 1 : 0);
   sceneShader.setUniform('uRadial', o.radial ? 1 : 0);
   sceneShader.setUniform('uField', o.field ? 1 : 0);
   if (o.field) {
