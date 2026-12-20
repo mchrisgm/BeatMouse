@@ -1,5 +1,5 @@
-// Custom maps from BeatSaver (beatsaver.com), OneSaber only, like
-// https://beatsaver.com/?order=Curated&characteristics=OneSaber. The browser talks to BeatSaver
+// Custom maps from BeatSaver (beatsaver.com), like https://beatsaver.com/?order=Curated. OneSaber maps play
+// as they are; maps with only two-saber (Standard) difficulties play converted (onesaber.js). The browser talks to BeatSaver
 // directly: its API and its zip CDN both allow any origin, and each player's requests count
 // against their own rate limit instead of our server's.
 
@@ -24,8 +24,8 @@ let beatsaverRequest = 0;
 function fetchBeatsaverPage(query, page) {
   const key = query + '|' + page;
   if (!beatsaverPages.has(key)) {
-    // Curated is BeatSaver's own pick; a search ranks every OneSaber map by relevance instead.
-    const params = new URLSearchParams({ characteristics: 'OneSaber', order: query ? 'Relevance' : 'Curated', pageSize: BEATSAVER_PAGE_SIZE });
+    // Curated is BeatSaver's own pick; a search ranks every map by relevance instead.
+    const params = new URLSearchParams({ order: query ? 'Relevance' : 'Curated', pageSize: BEATSAVER_PAGE_SIZE });
     if (query) params.set('q', query);
     const req = fetch(`${BEATSAVER_API}/search/text/${page}?${params}`).then((res) => {
       if (!res.ok) throw new Error('BeatSaver search failed (' + res.status + ')');
@@ -42,6 +42,10 @@ function beatsaverMap(doc) {
   const versions = doc.versions || [];
   const version = versions.find((v) => v.state == 'Published') || versions[0];
   if (!version || !isBeatsaverUrl(version.downloadURL)) return null;
+  const characteristics = (version.diffs || []).map((d) => d.characteristic);
+  const native = characteristics.includes('OneSaber');
+  if (!native && !characteristics.includes('Standard')) return null; // 360/90 degree and lightshow-only maps
+
   const meta = doc.metadata || {};
   return {
     id: doc.id,
@@ -50,6 +54,7 @@ function beatsaverMap(doc) {
     title: meta.songName || doc.name || '',
     artist: meta.songAuthorName || '',
     mapper: meta.levelAuthorName || (doc.uploader && doc.uploader.name) || '',
+    converted: !native,
   };
 }
 

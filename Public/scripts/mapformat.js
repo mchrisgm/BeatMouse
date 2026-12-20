@@ -16,7 +16,8 @@ function difficultyId(characteristic, difficulty) {
   return characteristic == 'OneSaber' ? difficulty : `${characteristic} ${difficulty}`;
 }
 
-function readInfo(dat) {
+// With convert, a song that has no OneSaber difficulty offers its Standard ones, marked converted, for convertToOneSaber().
+function readInfo(dat, { convert = false } = {}) {
   const v4 = String(dat.version || '').startsWith('4');
   let info, raw = [];
   if (v4) {
@@ -47,7 +48,8 @@ function readInfo(dat) {
   }
   if (!(info.bpm > 0)) info.bpm = 120;
 
-  const playable = raw.filter((d) => PLAYABLE_CHARACTERISTICS.includes(d.characteristic) && d.file);
+  let playable = raw.filter((d) => PLAYABLE_CHARACTERISTICS.includes(d.characteristic) && d.file);
+  if (convert && !playable.length) playable = raw.filter((d) => d.characteristic == 'Standard' && d.file).map((d) => ({ ...d, converted: true }));
   info.difficulties = playable
     .map((d) => {
       const njs = num(d.njs) > 0 ? d.njs : DEFAULT_NJS[d.difficulty] || 10;
@@ -61,10 +63,10 @@ function readInfo(dat) {
         njs,
         offset: num(d.offset),
         customData: d.customData || null,
+        converted: !!d.converted,
       };
     })
-    .sort((a, b) => PLAYABLE_CHARACTERISTICS.indexOf(a.characteristic) - PLAYABLE_CHARACTERISTICS.indexOf(b.characteristic)
-      || (DIFFICULTY_RANK[a.difficulty] || 0) - (DIFFICULTY_RANK[b.difficulty] || 0));
+    .sort((a, b) => (DIFFICULTY_RANK[a.difficulty] || 0) - (DIFFICULTY_RANK[b.difficulty] || 0));
   return info;
 }
 

@@ -308,7 +308,7 @@ const textEl = (tag, className, text) => {
   return el;
 };
 
-// The BeatSaver view: curated OneSaber maps, or search results, with the mapper credited on each row.
+// The BeatSaver view: curated maps, or search results (two-saber ones badged as converted), with the mapper credited on each row.
 function renderBeatsaverList() {
   const query = $('song-search').value.trim();
   if (query !== beatsaver.query) {
@@ -321,6 +321,7 @@ function renderBeatsaverList() {
     const li = document.createElement('li');
     li.className = 'song-row';
     const button = textEl('button', 'song-pick', map.title);
+    if (map.converted) button.append(convertedBadge());
     if (map.artist) button.append(textEl('span', 'muted', map.artist));
     if (map.mapper) button.append(textEl('span', 'muted mapper', 'Mapped by ' + map.mapper));
     button.setAttribute('aria-pressed', String(customSong && beatsaver.selected && beatsaver.selected.id == map.id));
@@ -341,15 +342,22 @@ function renderBeatsaverList() {
     li.append(button);
     list.append(li);
   } else if (!beatsaver.maps.length) {
-    list.append(textEl('li', 'muted', query ? 'No OneSaber maps match' : 'No maps found'));
+    list.append(textEl('li', 'muted', query ? 'No maps match' : 'No maps found'));
   }
   const credit = textEl('li', 'muted beatsaver-credit', 'Maps from ');
   const link = textEl('a', '', 'BeatSaver');
-  link.href = 'https://beatsaver.com/?order=Curated&characteristics=OneSaber';
+  link.href = 'https://beatsaver.com/?order=Curated';
   link.target = '_blank';
   link.rel = 'noopener';
   credit.append(link, ', made by its community of mappers.');
   list.append(credit);
+}
+
+// Marks a two-saber map, or difficulty, that plays through the one-saber converter.
+function convertedBadge() {
+  const badge = textEl('span', 'converted-badge', 'Converted');
+  badge.title = 'Converted from a two-saber map';
+  return badge;
 }
 
 let coverUrl = null;
@@ -387,6 +395,7 @@ function renderDifficulties() {
   for (const diff of difficulties) {
     const button = document.createElement('button');
     button.textContent = diff.label;
+    if (diff.converted) button.append(convertedBadge());
     button.setAttribute('aria-pressed', String(diff.id == selected_difficulty));
     button.addEventListener('click', () => selectDifficulty(diff.id));
     box.append(button);

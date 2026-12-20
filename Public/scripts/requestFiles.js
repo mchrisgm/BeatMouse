@@ -84,7 +84,7 @@ async function readSong(sng) {
   if (!infoName) throw new Error("The song has no Info.dat");
   song_infoDat = JSON.parse(await songFiles.get(infoName).text());
 
-  songInfo = readInfo(song_infoDat);
+  songInfo = readInfo(song_infoDat, { convert: customSong }); // the Dropbox list stays OneSaber-only
   difficulties = songInfo.difficulties;
   beatmap = null;
   mapData = null;
@@ -109,6 +109,7 @@ async function selectDifficulty(id) {
     // v4 keeps its BPM changes in a separate AudioData file; a broken one just means one steady BPM.
     const audioData = songFiles.get(songInfo.audioDataFilename);
     mapData.audioData = audioData ? await audioData.text().then(JSON.parse).catch(() => null) : null;
+    if (diff.converted) mapData = convertToOneSaber(mapData, mapTimer(bpm, mapData.bpmEvents, mapData.audioData));
     // v4 keeps the light show in its own file too; without one the stage just pulses on the beat.
     const rawDiff = (song_infoDat.difficultyBeatmaps || []).find((d) => d.characteristic == diff.characteristic && d.difficulty == diff.difficulty);
     const lightshow = rawDiff && songFiles.get(rawDiff.lightshowDataFilename);
