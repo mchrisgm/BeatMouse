@@ -1,12 +1,11 @@
 function setEnvironmentSettings() {
-  for (let env of Object.entries(environments)) {
-    let name = env[0] + '';
-    if (name.includes(song_infoDat['_environmentName'])) {
-      levelScheme = env[1];
-    }
-  }
-
   const diff = difficulties.find((d) => d.id == selected_difficulty);
+  const envName = song_infoDat ? songEnvironmentName(song_infoDat, diff) : null;
+  currentStage = stageFor(envName, options.stage.value);
+  levelScheme = { L: hexRgb(currentStage.L), R: hexRgb(currentStage.R), W: hexRgb(currentStage.W) };
+  const auto = document.querySelector('#stage-select option[value=auto]');
+  if (auto) auto.textContent = `Song's choice: ${stageFor(envName, 'auto').name}`;
+
   const customData = diff && diff.customData;
   if (customData) {
     const rgb = (c) => [Math.floor(c['r'] * 255), Math.floor(c['g'] * 255), Math.floor(c['b'] * 255)];
@@ -56,6 +55,9 @@ function generateNotes() {
   for (const n of mapData.bombs) beats.push(new Block(seconds(n.b), n.x, n.y, 3, 8, 0));
   noteCount += notes.length;
   beats.sort((a, b) => a.time - b.time);
+  // Light events play in song seconds, so they follow BPM changes like the notes do.
+  const lights = parseLightEvents(beatmap).concat(mapData.lightshow ? parseLightEvents(mapData.lightshow) : []);
+  lightShow = new LightShow(lights.map((e) => ({ ...e, t: seconds(e.t) })).sort((a, b) => a.t - b.t));
   firstActive = 0;
 
   for (const w of mapData.obstacles) {

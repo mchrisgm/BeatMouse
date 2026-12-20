@@ -82,3 +82,62 @@ test('the joystick reads 0 in its dead zone and never past the edge', () => {
   const diagonal = v(300, 300, 100);
   assert.ok(Math.abs(Math.hypot(diagonal.x, diagonal.y) - 1) < 1e-9);
 });
+
+test('every Info.dat environment name gets its own stage', () => {
+  const { STAGES, stageFor } = load('environments.js', {}, 'STAGES, stageFor');
+  const envs = STAGES.map((s) => s.env);
+  assert.equal(new Set(envs).size, STAGES.length);
+  assert.equal(new Set(STAGES.map((s) => s.name)).size, STAGES.length);
+  assert.equal(stageFor('KDAEnvironment', 'auto').id, 'holo-stage');
+  assert.equal(stageFor('KDAEnvironment', 'aurora').id, 'aurora', 'the player can pick a stage');
+  assert.equal(stageFor('SomeNewEnvironment', 'auto'), STAGES[0]);
+});
+
+test('a light show plays on, flash, fade, boost and ring events in order', () => {
+  const { LightShow, parseLightEvents } = load('lights.js', {}, 'LightShow, parseLightEvents');
+  const show = new LightShow(parseLightEvents({
+    _events: [
+      { _time: 1, _type: 2, _value: 5 },
+      { _time: 2, _type: 3, _value: 2, _floatValue: 0.5 },
+      { _time: 3, _type: 1, _value: 11 },
+      { _time: 4, _type: 2, _value: 0 },
+      { _time: 4, _type: 8, _value: 0 },
+      { _time: 5, _type: 5, _value: 1 },
+    ],
+  }));
+  assert.equal(show.active, true);
+  show.update(1, 0);
+  assert.equal(show.groups[2].color, "A");
+  assert.equal(show.groups[2].level, 1);
+  show.update(2, 0);
+  assert.equal(show.groups[3].color, 'B');
+  assert.ok(show.groups[3].level > 0.5, 'a flash starts brighter');
+  show.update(2.5, 2);
+  assert.ok(Math.abs(show.groups[3].level - 0.5) < 0.01, 'then settles at its brightness');
+  show.update(3, 0);
+  show.update(3.5, 2);
+  assert.equal(show.groups[1].color, 'W');
+  assert.ok(show.groups[1].level < 0.01, 'a fade goes dark');
+  show.update(5, 0.1);
+  assert.equal(show.groups[2].level, 0);
+  assert.ok(show.spinSpeed > 0);
+  assert.equal(show.boost, true);
+  show.update(0, 0); // restart
+  assert.equal(show.boost, false);
+
+  const v3 = parseLightEvents({ basicBeatmapEvents: [{ b: 1, et: 4, i: 1, f: 1, customData: { color: [1, 0, 0] } }], colorBoostBeatmapEvents: [{ b: 2, o: true }] });
+  assert.equal(JSON.stringify(v3.map((e) => e.type)), "[4,5]");
+  assert.equal(JSON.stringify(v3[0].rgb), "[255,0,0]");
+  assert.equal(new LightShow([]).active, false);
+});
+
+test('v4 light shows and environment names are read', () => {
+  const { parseLightEvents } = load('lights.js', {}, 'parseLightEvents');
+  const ev = parseLightEvents({ basicEvents: [{ b: 2, i: 0 }], basicEventsData: [{ t: 3, i: 6, f: 1 }], colorBoostEvents: [{ b: 3, i: 0 }], colorBoostEventsData: [{ b: 1 }] });
+  assert.equal(JSON.stringify(ev.map((e) => [e.t, e.type, e.value])), '[[2,3,6],[3,5,1]]');
+  const { songEnvironmentName } = load('environments.js', {}, 'songEnvironmentName');
+  assert.equal(songEnvironmentName({ _environmentName: 'NiceEnvironment' }), 'NiceEnvironment');
+  const v4 = { environmentNames: ['WeaveEnvironment', 'EDMEnvironment'], difficultyBeatmaps: [{ characteristic: 'Standard', difficulty: 'Hard', environmentNameIdx: 1 }] };
+  assert.equal(songEnvironmentName(v4, { characteristic: 'Standard', difficulty: 'Hard' }), 'EDMEnvironment');
+  assert.equal(songEnvironmentName(v4, null), 'WeaveEnvironment');
+});

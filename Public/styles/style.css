@@ -518,6 +518,23 @@ kbd {
   color: var(--muted);
 }
 
+.setting select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-strong);
+  color: var(--text);
+  font: inherit;
+  text-transform: none;
+}
+
+.setting select:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 input[type="range"] {
   -webkit-appearance: none;
   appearance: none;

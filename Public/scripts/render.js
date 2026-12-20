@@ -66,7 +66,7 @@ void main() {
 
 let fogColor = [0.03, 0.025, 0.07]; // tinted by the song's colours each frame
 let sceneShader;
-let cubeMesh, arrowMesh, dotMesh, frameMesh, frameLightMesh, streakMesh, streakGlowMesh, halfCubeMesh;
+let cubeMesh, arrowMesh, dotMesh, halfCubeMesh;
 
 function initRenderer() {
   sceneShader = createShader(SCENE_VERT, SCENE_FRAG);
@@ -92,38 +92,6 @@ function initRenderer() {
     }
     endShape();
   });
-  // A square frame of dark beams, and the neon strip along its inner edge, for the tunnel.
-  const frame = (t, inset) => buildGeometry(() => {
-    for (let i = 0; i < 4; i++) {
-      push();
-      rotateZ(i * HALF_PI);
-      translate(0, 1 - inset, 0);
-      box(2 + t, t, t);
-      pop();
-    }
-  });
-  frameMesh = frame(0.06, 0);
-  frameLightMesh = frame(0.02, 0.045);
-  // Thin light streaks scattered through the space, drawn in one call.
-  // Laser lines criss-crossing the space around the tunnel, in one mesh (a thick copy is the glow).
-  const streaks = (thickness) => {
-    randomSeed(7);
-    return buildGeometry(() => {
-      // Long straight beams in a few shared directions, so they read as rigs of lasers, not clutter.
-      const angles = [0.18, 0.42, 0.75, 1.15];
-      for (let i = 0; i < 72; i++) {
-        const side = i % 2 ? 1 : -1;
-        push();
-        translate(side * random(500, 2400), random(-1400, 300), random(-6500, -900));
-        rotateZ(side * (angles[i % 4] + random(-0.04, 0.04)));
-        rotateY(side * random(0.1, 0.5));
-        box(random(1800, 5000), thickness, thickness);
-        pop();
-      }
-    });
-  };
-  streakMesh = streaks(2.4);
-  streakGlowMesh = streaks(12);
 }
 
 // A cube of half-size `half` with rounded edges of radius `r`, `m` segments per rounded edge.
@@ -225,39 +193,44 @@ function drawEnvironment() {
   const beat = currentBeat();
   const pulse = beatPulse(beat);
   const L = levelScheme.L, R = levelScheme.R;
-  const mid = mixColor(L, R, 0.5);
+  const stage = currentStage;
+  const A = hexRgb(stage.A), B = hexRgb(stage.B);
+  const mid = mixColor(A, B, 0.5);
+  const dt = Math.min(deltaTime, 50) / 1000;
   sceneFx.flash *= 0.9;
-  // Thick coloured fog, lifted on every beat and cut, so the whole scene glows in the song's colours.
-  const lift = 1 + 0.25 * pulse + 0.35 * sceneFx.flash;
+  if (canvasState == GAME && !paused) lightShow.update(intro ? -1 : songTime(), dt);
+  // Menus, and maps without a light show, use the stage's own beat-driven lights.
+  const lights = canvasState == GAME && lightShow.active ? lightShow : idleLights;
+  const ctx = { t: millis() / 1000, beat, pulse, odd: Math.floor(beat) % 2, A, B, mid, dim: 1, lights };
+  stageCtx = ctx;
+  // Thick coloured fog, lifted with the centre lights (or the beat) and on every cut.
+  const centre = lights.active ? Math.min(1.3, 0.35 + 0.65 * lightLevel(4)) : 1 + 0.25 * pulse;
+  const lift = (centre + 0.35 * sceneFx.flash) * (stage.night || 1);
   fogColor = [0.025 + mid[0] / 255 * 0.26 * lift, 0.03 + mid[1] / 255 * 0.2 * lift, 0.06 + mid[2] / 255 * 0.3 * lift];
   noStroke();
 
-  // Coloured haze behind everything: the left colour on the left, the right on the right.
+  // Coloured haze behind everything: the left lights on the left, the right on the right.
+  // It writes no depth, so suns and stars further back still show through it.
   blendMode(ADD);
-  for (const [x, y, size, rgb, k] of [[-2200, -400, 7000, L, 0.8], [2200, -400, 7000, R, 0.8], [0, 0, 4500, mid, 0.45]]) {
+  drawingContext.depthMask(false);
+  for (const [x, size, group, base, k] of [[-2200, 7000, 2, A, 0.8], [2200, 7000, 3, B, 0.8], [0, 4500, 4, mid, 0.45]]) {
     push();
-    translate(x, y, -6200);
+    translate(x, -400, -6200);
     scale(size, size, 1);
-    drawMesh('plane', scaled(rgb, k * (0.8 + 0.4 * pulse + 0.4 * sceneFx.flash)), { emissive: 1, radial: true, fog: 0 });
+    const rgb = lit(group, k).map((v, i) => Math.min(255, v * 0.8 + base[i] * k * 0.2));
+    drawMesh('plane', rgb, { emissive: 1, radial: true, fog: 0 });
     pop();
   }
-  {
-    push();
-    const laser = mixColor(mid, [255, 255, 255], 0.55);
-    drawMesh(streakGlowMesh, scaled(laser, 0.12 + 0.12 * pulse), { emissive: 1, fog: 0.4, fogFar: 9000 });
-    drawMesh(streakMesh, scaled(laser, 0.95 + 0.3 * pulse), { emissive: 1, fog: 0.4, fogFar: 9000 });
-    pop();
-  }
+  drawingContext.depthMask(true);
   blendMode(BLEND);
 
-  // Floor far below the track, with a faint grid that fades into the fog.
-  push();
-  translate(0, 420, -2000);
-  rotateX(HALF_PI);
-  scale(9000, 9000, 1);
-  drawMesh('plane', [10, 10, 22], { grid: [1, 1 / 45, 0.0016, 0.45], gridColor: scaled(mid, 0.45), fogNear: 1, fogFar: 3600 });
-  pop();
+  drawStage(stage, ctx);
+  drawTrack(L, R, mid, pulse);
+}
 
+const idleLights = new LightShow();
+
+function drawTrack(L, R, mid, pulse) {
   // The runway, ending at the beat line.
   const runway = 6300;
   push();
@@ -306,51 +279,6 @@ function drawEnvironment() {
   scale(310, 12, 22);
   drawMesh('box', scaled(mid, 0.35 * lineGlow).map((x) => x + 30), { emissive: 1, alpha: 0.6 });
   pop();
-  blendMode(BLEND);
-
-  // A tunnel of square frames, each with a neon strip that flashes on the beat, slowly twisting.
-  const twist = Math.sin(millis() / 6000) * 0.25;
-  for (let i = 0; i < 9; i++) {
-    const z = -900 - i * 620;
-    const rgb = i % 2 ? R : L;
-    const glow = 0.2 + 0.9 * beatPulse(beat - i * 0.06);
-    push();
-    translate(0, -60, z);
-    rotateZ(PI / 4 * 0 + twist * (i + 1) * 0.12);
-    scale(640);
-    drawMesh(frameMesh, [26, 26, 44], { rim: 0.8, fog: 0.9, fogFar: 6500 });
-    drawMesh(frameLightMesh, scaled(rgb, glow), { emissive: 1, fog: 0.55, fogFar: 7000 });
-    pop();
-  }
-
-  // Tall light pillars on both sides, alternating with the beat.
-  const odd = Math.floor(beat) % 2;
-  for (let i = 0; i < 6; i++) {
-    for (const side of [-1, 1]) {
-      const rgb = side < 0 ? L : R;
-      const on = (i + odd) % 2 ? 0.3 : 0.4 + pulse * 0.9;
-      push();
-      translate(side * 760, -300, -1300 - i * 800);
-      scale(6, 1800, 6);
-      drawMesh('box', scaled(rgb, on), { emissive: 1, fog: 0.5, fogFar: 8000 });
-      pop();
-    }
-  }
-
-  // Laser beams fanning up from the far end.
-  blendMode(ADD);
-  for (let i = 0; i < 6; i++) {
-    const side = i < 3 ? -1 : 1;
-    const k = i % 3;
-    const rgb = side < 0 ? L : R;
-    const on = (k + odd) % 2 ? 0.2 : 0.25 + pulse;
-    push();
-    translate(side * (500 + k * 260), 300, -4600 - k * 300);
-    rotateZ(side * (0.35 + k * 0.18) + Math.sin(millis() / 1400 + i) * 0.06);
-    scale(6, 4200, 6);
-    drawMesh('box', scaled(rgb, on), { emissive: 1, alpha: 0.85, fog: 0.3, fogFar: 9000 });
-    pop();
-  }
   blendMode(BLEND);
 }
 

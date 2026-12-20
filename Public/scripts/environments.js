@@ -1,99 +1,173 @@
-const environments = {
-  'DefaultEnvironment': {
-    'L': [255, 0, 0],
-    'R': [0, 0, 255],
-    'W': [255, 0, 0],
-  },
-  'OriginsEnvironment': {
-    'L': [255, 255, 0],
-    'R': [255, 0, 255],
-    'W': [255, 0, 0],
-  },
-  'TriangleEnvironment': {
-    'L': [255, 0, 0],
-    'R': [0, 0, 255],
-    'W': [255, 0, 0],
-  },
-  'NiceEnvironment': {
-    'L': [255, 0, 0],
-    'R': [0, 0, 255],
-    'W': [255, 0, 0],
-  },
-  'BigMirrorEnvironment': {
-    'L': [255, 0, 0],
-    'R': [0, 0, 255],
-    'W': [255, 0, 0],
-  },
-  'DragonsEnvironment': {
-    'L': [255, 0, 0],
-    'R': [0, 0, 255],
-    'W': [255, 0, 0],
-  },
-  'KDAEnvironment': {
-    'L': [255, 128, 0],
-    'R': [127, 0, 255],
-    'W': [255, 0, 0],
-  },
-  'MonstercatEnvironment': {
-    'L': [255, 0, 0],
-    'R': [0, 0, 255],
-    'W': [255, 0, 0],
-  },
-  'CrabRaveEnvironment': {
-    'L': [0, 255, 0],
-    'R': [0, 0, 255],
-    'W': [255, 0, 0],
-  },
-  'PanicEnvironment': {
-    'L': [255, 0, 0],
-    'R': [0, 0, 255],
-    'W': [255, 0, 0],
-  },
-  'RocketEnvironment': {
-    'L': [255, 128, 0],
-    'R': [0, 0, 255],
-    'W': [255, 0, 0],
-  },
-  'GreenDayEnvironment': {
-    'L': [0, 255, 0],
-    'R': [0, 255, 255],
-    'W': [255, 0, 0],
-  },
-  'GreenDayGrenadeEnvironment': {
-    'L': [0, 255, 0],
-    'R': [0, 255, 255],
-    'W': [255, 0, 0],
-  },
-  'TimbalandEnvironment': {
-    'L': [128, 128, 128],
-    'R': [0, 0, 255],
-    'W': [255, 0, 0],
-  },
-  'FitBeatEnvironment': {
-    'L': [255, 255, 0],
-    'R': [255, 0, 255],
-    'W': [255, 0, 0],
-  },
-  'LinkinParkEnvironment': {
-    'L': [255, 0, 0],
-    'R': [51, 153, 255],
-    'W': [255, 0, 0],
-  },
-  'BTSEnvironment': {
-    'L': [255, 0, 255],
-    'R': [127, 0, 255],
-    'W': [255, 0, 0],
-  },
-  'GlassDesertEnvironment': {
-    'L': [255, 255, 0],
-    'R': [255, 0, 255],
-    'W': [255, 0, 0],
-  }
+// Stages: BeatMouse's own scenery around the track. Each one is an original design that only
+// takes the general mood and colours of one Info.dat environment name, so a song that asks for
+// that environment gets the matching stage. L/R are the note colours, W the walls,
+// A/B the scene lights. `pieces` are set pieces drawn by stages.js, in order.
 
-};
+const STAGES = [
+  // ---------- classic environments ----------
+  { id: 'firstlight', name: 'Firstlight', env: 'DefaultEnvironment',
+    L: '#ff2020', R: '#2060ff', W: '#ff3030', A: '#ff3040', B: '#3070ff',
+    pieces: [['lasers'], ['frames', { shape: 'square' }], ['pillars'], ['fans'], ['floor', { kind: 'grid' }]] },
+  { id: 'prism-run', name: 'Prism Run', env: 'TriangleEnvironment',
+    L: '#ff2020', R: '#2060ff', W: '#ff3030', A: '#ff2a55', B: '#2a6cff',
+    pieces: [['shards', { shape: 'diamond', n: 60 }], ['frames', { shape: 'diamond', n: 8, size: 560 }], ['fans', { n: 2 }], ['floor', { kind: 'grid' }]] },
+  { id: 'sky-deck', name: 'Sky Deck', env: 'NiceEnvironment',
+    L: '#ff2020', R: '#2060ff', W: '#ff3030', A: '#ff4060', B: '#40a0ff',
+    pieces: [['rings', { n: 4 }], ['particles', { kind: 'stars' }], ['pillars', { n: 4, h: 1200 }], ['floor', { kind: 'grid', cell: 1 / 30 }]] },
+  { id: 'glass-lake', name: 'Glass Lake', env: 'BigMirrorEnvironment',
+    L: '#ff2020', R: '#2060ff', W: '#ff3030', A: '#ff3050', B: '#3080ff',
+    pieces: [['pillars', { n: 7, x: 900, h: 2400 }], ['frames', { shape: 'arch', n: 6, gap: 900 }], ['particles', { kind: 'stars' }], ['floor', { kind: 'water' }]] },
+  { id: 'holo-stage', name: 'Holo Stage', env: 'KDAEnvironment',
+    L: '#ff8a00', R: '#8a20ff', W: '#ff4020', A: '#ff8a10', B: '#9a30ff',
+    pieces: [['screens'], ['spots'], ['frames', { shape: 'hex', n: 6 }], ['floor', { kind: 'grid' }]] },
+  { id: 'bass-bunker', name: 'Bass Bunker', env: 'MonstercatEnvironment',
+    L: '#ff2020', R: '#2060ff', W: '#ff3030', A: '#ff2040', B: '#2050ff',
+    pieces: [['stacks'], ['lasers', { seed: 11, n: 56 }], ['fans', { n: 4 }], ['floor', { kind: 'grid' }]] },
+  { id: 'reef-party', name: 'Reef Party', env: 'CrabRaveEnvironment',
+    L: '#20e040', R: '#2060ff', W: '#20c0ff', A: '#30ff90', B: '#2090ff',
+    pieces: [['particles', { kind: 'rise', n: 160, size: 7, speed: 90, color: 'B' }], ['ribbons', { n: 2, y: -300, z: -4200, height: 260 }], ['shards', { shape: 'ball', n: 40 }], ['floor', { kind: 'water' }]] },
+  { id: 'ember-peaks', name: 'Ember Peaks', env: 'DragonsEnvironment',
+    L: '#ff2020', R: '#2060ff', W: '#ff5020', A: '#ff5020', B: '#4060ff',
+    pieces: [['mountains'], ['particles', { kind: 'rise', n: 220, size: 3, speed: 160, color: 'A' }], ['sun', { y: -300, r: 900, bands: false, color: 'A' }], ['floor', { kind: 'plain' }]] },
+  { id: 'daybreak', name: 'Daybreak', env: 'OriginsEnvironment',
+    L: '#ffd000', R: '#ff30c0', W: '#ff3030', A: '#3060ff', B: '#80d0ff',
+    pieces: [['sun', { y: -550, color: 'B' }], ['frames', { shape: 'square', n: 6 }], ['particles', { kind: 'stars' }], ['floor', { kind: 'grid' }]] },
+  { id: 'cabaret', name: 'Cabaret Lights', env: 'PanicEnvironment',
+    L: '#ff2020', R: '#2060ff', W: '#ff3030', A: '#ff3040', B: '#3a70ff',
+    pieces: [['frames', { shape: 'arch', n: 7, bulbs: true }], ['spots', { n: 3 }], ['floor', { kind: 'plain' }]] },
+  { id: 'turbo-arena', name: 'Turbo Arena', env: 'RocketEnvironment',
+    L: '#ff8000', R: '#2060ff', W: '#ff5020', A: '#ff8a20', B: '#2070ff',
+    pieces: [['rings', { n: 1, r: 2600, y: -900, z0: -3200 }], ['towers'], ['spots', { n: 2 }], ['floor', { kind: 'grid', cell: 1 / 20 }]] },
+  { id: 'rust-alley', name: 'Rust Alley', env: 'GreenDayEnvironment',
+    L: '#20e040', R: '#20e0e0', W: '#ff3030', A: '#40ff60', B: '#20d0e0',
+    pieces: [['skyline'], ['particles', { kind: 'fall', n: 260, size: 2, speed: 900, streak: 14, color: 'white' }], ['floor', { kind: 'water' }]] },
+  { id: 'fuse-yard', name: 'Fuse Yard', env: 'GreenDayGrenadeEnvironment',
+    L: '#20e040', R: '#20e0e0', W: '#ff3030', A: '#50ff40', B: '#20e0d0',
+    pieces: [['skyline', { seed: 5, hmax: 1400 }], ['particles', { kind: 'rise', n: 200, size: 3, speed: 260, color: 'A' }], ['fans', { n: 2 }], ['floor', { kind: 'plain' }]] },
+  { id: 'mono-club', name: 'Mono Club', env: 'TimbalandEnvironment',
+    L: '#9a9a9a', R: '#2060ff', W: '#ff3030', A: '#2a60ff', B: '#2a60ff',
+    pieces: [['strips', { rows: 0, cols: 14 }], ['lasers', { seed: 3, n: 40 }], ['floor', { kind: 'plain' }]] },
+  { id: 'pulse-gym', name: 'Pulse Gym', env: 'FitBeatEnvironment',
+    L: '#ffd000', R: '#ff30c0', W: '#ff3030', A: '#ff8a20', B: '#2a70ff',
+    pieces: [['rings', { n: 5, y: -60, upright: true, r: 760, gap: 900 }], ['strips', { rows: 4, cols: 0 }], ['floor', { kind: 'grid' }]] },
+  { id: 'steel-forge', name: 'Steel Forge', env: 'LinkinParkEnvironment',
+    L: '#ff2020', R: '#6a88b0', W: '#ff6020', A: '#e8d2a8', B: '#ffffff',
+    pieces: [['lattice'], ['particles', { kind: 'rise', n: 120, size: 3, speed: 140, color: 'A' }], ['fans', { n: 2 }], ['floor', { kind: 'plain' }]] },
+  { id: 'starlit-hall', name: 'Starlit Hall', env: 'BTSEnvironment',
+    L: '#ff40c0', R: '#8a30ff', W: '#ff60d0', A: '#ff50c8', B: '#9040ff',
+    pieces: [['frames', { shape: 'arch', n: 6, gap: 800 }], ['particles', { kind: 'stars', n: 400 }], ['spots'], ['floor', { kind: 'water' }]] },
+  { id: 'mirror-bloom', name: 'Mirror Bloom', env: 'KaleidoscopeEnvironment',
+    L: '#ff2020', R: '#303030', W: '#ff2040', A: '#ff2030', B: '#ffffff',
+    pieces: [['petals'], ['frames', { shape: 'hex', n: 7, gap: 500 }], ['floor', { kind: 'plain' }]] },
+  { id: 'night-garage', name: 'Night Garage', env: 'InterscopeEnvironment',
+    L: '#ffd000', R: '#ff30c0', W: '#ff3030', A: '#9a40ff', B: '#ffffff',
+    pieces: [['ceiling'], ['pillars', { n: 6, x: 700, h: 900, y: 0, w: 60, dark: true }], ['floor', { kind: 'water' }]] },
+  { id: 'glitch-grid', name: 'Glitch Grid', env: 'SkrillexEnvironment',
+    L: '#ff2020', R: '#303030', W: '#ff2040', A: '#ff40b0', B: '#20e0d0',
+    pieces: [['glitch'], ['lasers', { seed: 19, n: 50 }], ['floor', { kind: 'grid', cell: 1 / 25 }]] },
+  { id: 'rain-harbor', name: 'Rain Harbor', env: 'BillieEnvironment',
+    L: '#ffd000', R: '#c8c8c8', W: '#ff4020', A: '#ff9030', B: '#fff0d0',
+    pieces: [['sun', { y: -900, r: 380, bands: false, color: 'B' }], ['particles', { kind: 'fall', n: 320, size: 2, speed: 1100, streak: 18, color: 'white' }], ['pillars', { n: 5, x: 1100, h: 600, y: 120, w: 30, dark: true }], ['floor', { kind: 'water' }]] },
+  { id: 'hollow-woods', name: 'Hollow Woods', env: 'HalloweenEnvironment', night: 0.6,
+    L: '#ff8000', R: '#303030', W: '#ff3020', A: '#ff3020', B: '#80c0ff',
+    pieces: [['trees'], ['sun', { y: -1100, r: 520, bands: false, color: 'B' }], ['particles', { kind: 'drift', n: 120, size: 4, speed: 40, color: 'A' }], ['floor', { kind: 'plain' }]] },
+  { id: 'chrome-runway', name: 'Chrome Runway', env: 'GagaEnvironment',
+    L: '#ff40c0', R: '#30e060', W: '#ff3030', A: '#ffe020', B: '#ff20c0',
+    pieces: [['spots', { n: 5 }], ['shards', { shape: 'cube', n: 30 }], ['frames', { shape: 'square', n: 5, gap: 1100 }], ['floor', { kind: 'water' }]] },
+  { id: 'lantern-fog', name: 'Lantern Fog', env: 'Halloween2Environment', night: 0.7,
+    L: '#ff8000', R: '#8a30ff', W: '#ff4020', A: '#ff8a20', B: '#5a80b0',
+    pieces: [['particles', { kind: 'drift', n: 60, size: 18, speed: 25, color: 'A' }], ['trees', { seed: 9, n: 20 }], ['sun', { y: -800, r: 600, bands: false, color: 'B' }], ['floor', { kind: 'plain' }]] },
+  { id: 'dune-sea', name: 'Dune Sea', env: 'GlassDesertEnvironment',
+    L: '#ffd000', R: '#ff30c0', W: '#ff3030', A: '#3060ff', B: '#80d0ff',
+    pieces: [['sun', { y: -200, r: 1100, color: 'B' }], ['particles', { kind: 'stars' }], ['shards', { shape: 'diamond', n: 18 }], ['floor', { kind: 'dunes' }]] },
+
+  // ---------- group lighting environments ----------
+  { id: 'loom', name: 'Loom', env: 'WeaveEnvironment',
+    L: '#ff2020', R: '#2060ff', W: '#ff30a0', A: '#ff2a40', B: '#2a60ff',
+    pieces: [['strips', { rows: 6, cols: 10 }], ['frames', { shape: 'square', n: 5 }], ['floor', { kind: 'grid' }]] },
+  { id: 'flare-stage', name: 'Flare Stage', env: 'PyroEnvironment',
+    L: '#ff2020', R: '#ffd000', W: '#ff4020', A: '#ff3010', B: '#ffc020',
+    pieces: [['flames'], ['particles', { kind: 'rise', n: 220, size: 3, speed: 240, color: 'B' }], ['stacks', { n: 1 }], ['floor', { kind: 'plain' }]] },
+  { id: 'festival-main', name: 'Festival Main', env: 'EDMEnvironment',
+    L: '#f0f0f0', R: '#20c0b0', W: '#ff2060', A: '#30ff70', B: '#2070ff',
+    pieces: [['screens', { n: 3 }], ['fans', { n: 5 }], ['lasers', { seed: 23 }], ['floor', { kind: 'grid' }]] },
+  { id: 'second-wind', name: 'Second Wind', env: 'TheSecondEnvironment',
+    L: '#ff2020', R: '#2060ff', W: '#ff30a0', A: '#ff2a40', B: '#2a60ff',
+    pieces: [['frames', { shape: 'ring', n: 10, gap: 520 }], ['pillars', { n: 5 }], ['floor', { kind: 'grid' }]] },
+  { id: 'velvet-glow', name: 'Velvet Glow', env: 'LizzoEnvironment',
+    L: '#ffd000', R: '#9030ff', W: '#ff50b0', A: '#ffc020', B: '#9a40ff',
+    pieces: [['frames', { shape: 'arch', n: 5, gap: 1000, bulbs: true }], ['particles', { kind: 'rise', n: 80, size: 10, speed: 60, color: 'A' }], ['floor', { kind: 'water' }]] },
+  { id: 'midnight-drive', name: 'Midnight Drive', env: 'TheWeekndEnvironment',
+    L: '#ff2020', R: '#1a2a90', W: '#ffd020', A: '#ff2030', B: '#3060ff',
+    pieces: [['sun', { y: -150, r: 1300, color: 'A' }], ['skyline', { seed: 13, hmax: 1600 }], ['floor', { kind: 'grid', cell: 1 / 25 }]] },
+  { id: 'amp-wall', name: 'Amp Wall', env: 'RockMixtapeEnvironment',
+    L: '#ffd000', R: '#f0f0f0', W: '#ff30c0', A: '#ff3020', B: '#ffd020',
+    pieces: [['stacks', { n: 3 }], ['spots', { n: 4 }], ['floor', { kind: 'plain' }]] },
+  { id: 'canopy', name: 'Canopy', env: 'Dragons2Environment',
+    L: '#ffd000', R: '#30e060', W: '#ff4020', A: '#40ff70', B: '#3070ff',
+    pieces: [['trees', { seed: 4, n: 36, leafy: true }], ['particles', { kind: 'drift', n: 160, size: 4, speed: 30, color: 'A' }], ['floor', { kind: 'plain' }]] },
+  { id: 'ballroom', name: 'Ballroom', env: 'Panic2Environment',
+    L: '#ff40c0', R: '#107040', W: '#ff8020', A: '#ff50c0', B: '#20e0e0',
+    pieces: [['rings', { n: 3, y: -900, r: 600, bulbs: true }], ['frames', { shape: 'arch', n: 5, gap: 1000 }], ['floor', { kind: 'water' }]] },
+  { id: 'crown-hall', name: 'Crown Hall', env: 'QueenEnvironment',
+    L: '#a0a0a8', R: '#8030ff', W: '#ff2040', A: '#ffc030', B: '#30e0ff',
+    pieces: [['pillars', { n: 6, x: 820, h: 2600, w: 70, dark: true }], ['rings', { n: 1, r: 1400, y: -1300, z0: -2600, bulbs: true }], ['spots', { n: 3 }], ['floor', { kind: 'water' }]] },
+  { id: 'iron-signal', name: 'Iron Signal', env: 'LinkinPark2Environment',
+    L: '#ff2020', R: '#909090', W: '#ffd020', A: '#ff2a20', B: '#d8d8d8',
+    pieces: [['towers', { n: 4 }], ['lattice', { cell: 800 }], ['fans', { n: 3 }], ['floor', { kind: 'plain' }]] },
+  { id: 'big-tour', name: 'Big Tour', env: 'TheRollingStonesEnvironment',
+    L: '#ff2020', R: '#8030ff', W: '#ffc020', A: '#ff60b0', B: '#a0a0ff',
+    pieces: [['screens', { n: 2 }], ['spots', { n: 5 }], ['rings', { n: 1, r: 2400, y: -1000, z0: -3400 }], ['floor', { kind: 'grid' }]] },
+  { id: 'lattice-field', name: 'Lattice Field', env: 'LatticeEnvironment',
+    L: '#ff40b0', R: '#2070ff', W: '#a040ff', A: '#ff40b0', B: '#3070ff',
+    pieces: [['lattice', { cell: 500 }], ['particles', { kind: 'stars' }], ['floor', { kind: 'grid' }]] },
+  { id: 'retro-circuit', name: 'Retro Circuit', env: 'DaftPunkEnvironment',
+    L: '#ff2020', R: '#20d0c0', W: '#ff60c0', A: '#ffd020', B: '#9040ff',
+    pieces: [['sun', { y: -250, r: 1200, color: 'A' }], ['screens', { n: 2 }], ['floor', { kind: 'grid', cell: 1 / 20 }]] },
+  { id: 'block-party', name: 'Block Party', env: 'HipHopEnvironment',
+    L: '#ff8000', R: '#20d0c0', W: '#30e0ff', A: '#ff8a20', B: '#30ff80',
+    pieces: [['skyline', { seed: 21, hmax: 900 }], ['spots', { n: 3 }], ['stacks', { n: 1 }], ['floor', { kind: 'plain' }]] },
+  { id: 'particle-ring', name: 'Particle Ring', env: 'ColliderEnvironment',
+    L: '#ff8000', R: '#2060ff', W: '#ff2040', A: '#ff8a20', B: '#2a70ff',
+    pieces: [['rings', { n: 6, y: -60, upright: true, r: 1100, gap: 700, spin: 0.6 }], ['particles', { kind: 'stream', n: 200, size: 3, speed: 1600, streak: 20, color: 'mix' }], ['floor', { kind: 'grid' }]] },
+  { id: 'candy-pop', name: 'Candy Pop', env: 'BritneyEnvironment',
+    L: '#ff40b0', R: '#2080ff', W: '#ff8080', A: '#ff50b0', B: '#30c0ff',
+    pieces: [['shards', { shape: 'ball', n: 50 }], ['rings', { n: 3, y: -800, r: 700 }], ['floor', { kind: 'water' }]] },
+  { id: 'subwoofer', name: 'Subwoofer', env: 'Monstercat2Environment',
+    L: '#ff40b0', R: '#8030ff', W: '#ff2040', A: '#9040ff', B: '#40ff80',
+    pieces: [['stacks', { n: 2 }], ['frames', { shape: 'hex', n: 6, gap: 700 }], ['lasers', { seed: 31, n: 40 }], ['floor', { kind: 'grid' }]] },
+  { id: 'thunder-forge', name: 'Thunder Forge', env: 'MetallicaEnvironment',
+    L: '#808088', R: '#c8c8d0', W: '#ff2040', A: '#ff7a20', B: '#3070ff',
+    pieces: [['flames', { n: 4 }], ['lattice', { cell: 900 }], ['particles', { kind: 'rise', n: 160, size: 3, speed: 200, color: 'A' }], ['floor', { kind: 'plain' }]] },
+  { id: 'voxel-field', name: 'Voxel Field', env: 'GridEnvironment',
+    L: '#ffd000', R: '#9030ff', W: '#ff2040', A: '#ffd020', B: '#9a40ff',
+    pieces: [['shards', { shape: 'cube', n: 90, grid: true }], ['floor', { kind: 'grid', cell: 1 / 18 }]] },
+  { id: 'aurora', name: 'Aurora', env: 'ColdplayEnvironment',
+    L: '#ff40b0', R: '#2080ff', W: '#ffd020', A: '#5040ff', B: '#2a90ff',
+    pieces: [['ribbons', { n: 3 }], ['particles', { kind: 'stars', n: 500 }], ['mountains', { seed: 2, layers: 2 }], ['floor', { kind: 'water' }]] },
+];
+
+const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+
+// The stage a song gets: the player's pick, or the one matching the song's Info.dat environment.
+function stageFor(environmentName, choice) {
+  return STAGES.find((s) => s.id == choice)
+    || STAGES.find((s) => s.env == environmentName)
+    || STAGES[0];
+}
+
+// The environment an Info.dat asks for: v2 names one for the song, v4 lists names that each difficulty points into.
+function songEnvironmentName(info, diff) {
+  if (info._environmentName) return info._environmentName;
+  const names = info.environmentNames || [];
+  const raw = diff && (info.difficultyBeatmaps || []).find((d) => d.characteristic == diff.characteristic && d.difficulty == diff.difficulty);
+  return names[(raw && raw.environmentNameIdx) || 0] || null;
+}
+
+let currentStage = STAGES[0];
 
 let levelScheme = {
-  'L': [255, 0, 0],
-  'R': [0, 0, 255],
-  'W': [255, 0, 0],
+  'L': hexRgb(STAGES[0].L),
+  'R': hexRgb(STAGES[0].R),
+  'W': hexRgb(STAGES[0].W),
 };
