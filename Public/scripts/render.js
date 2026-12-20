@@ -19,28 +19,34 @@ void main() {
   gl_Position = uProjectionMatrix * p;
 }`;
 
+// One source, compiled into a few variants (EMIT, LIT, CANDY, FIELD) so each draw only runs the
+// maths it needs: on phones the full shader's lighting was paid by every glowing light and haze pixel.
 const SCENE_FRAG = `
 precision highp float;
 varying vec3 vNormal;
 varying vec3 vViewPos;
 varying vec3 vLocal;
 uniform vec3 uColor;
-uniform float uSelfLit;  // 0 lit, 1 glows its own colour
-uniform float uRim;       // fresnel edge glow
 uniform float uAlpha;
 uniform float uFogAmount; // 1 fades fully into the dark at uFog.y
 uniform vec2 uFog;
 uniform vec3 uFogColor;
+uniform float uRadial;    // 1: a soft round glow that fades out from the centre of a plane
+#ifdef LIT
+uniform float uSelfLit;  // 0 lit, 1 glows its own colour
+uniform float uRim;       // fresnel edge glow
 uniform vec4 uGrid;       // x: on, y: cell size, z: line width, w: brightness
 uniform vec3 uGridColor;
 uniform float uGloss;     // fake sky reflection, for glossy candy-like cubes
-uniform float uCandy;     // 1: notes, a deep coloured body under a clear lacquer that reflects a bright studio
-uniform float uRadial;    // 1: a soft round glow that fades out from the centre of a plane
-uniform float uField;     // 1: a see-through force-field wall (drawn additively, see drawMesh)
-uniform vec3 uSize;       // the box's size in world units, for uField
+#endif
+#ifdef FIELD
+uniform vec3 uSize;       // the box's size in world units
 uniform float uTime;
+#endif
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// A sin-free hash: cheaper on phone GPUs and stable at any precision.
+float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+#ifdef FIELD
 float vnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
@@ -51,84 +57,133 @@ float fbm(vec2 p) {
   for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + 1.7; a *= 0.5; }
   return s;
 }
+#endif
 
 void main() {
+  float fog = smoothstep(uFog.x, uFog.y, length(vViewPos)) * uFogAmount;
+#ifdef FIELD
+  // A see-through force-field wall: dark tinted glass, a white-hot outline with a coloured halo,
+  // and crackling energy lines that drift across each face and gather near the edges.
+  // Fade right next to the camera, so a wall sliding past the player never floods the screen.
+  float k = smoothstep(80.0, 450.0, length(vViewPos)) * (1.0 - fog);
+  // Fully faded pixels draw nothing, so they skip the noise below (the costliest part, and a
+  // passing wall covers most of the screen right where it is faded out).
+  if (k <= 0.0) { gl_FragColor = vec4(0.0); return; }
+  vec3 n = normalize(vNormal);
+  vec3 v = normalize(-vViewPos);
+  vec3 d = (0.5 - abs(vLocal)) * uSize;  // world distance to each pair of faces
+  float face = min(d.x, min(d.y, d.z));
+  float edge = d.x + d.y + d.z - face - max(d.x, max(d.y, d.z)); // to the nearest edge of this face
+  vec3 wp = vLocal * uSize;
+  vec2 uv = face == d.x ? wp.zy : (face == d.y ? wp.xz : wp.xy);
+  vec2 q = uv / 38.0 + vec2(0.0, uTime * 0.35);
+  float f = fbm(q + 0.6 * vec2(fbm(q * 1.3 + uTime * 0.2), fbm(q * 1.3 - 3.1)));
+  float crackle = (1.0 - smoothstep(0.0, 0.018, abs(f - 0.5))) + 0.6 * (1.0 - smoothstep(0.0, 0.012, abs(f - 0.62)));
+  crackle *= 0.35 + 0.65 * exp(-edge / 22.0);
+  float core = 1.0 - smoothstep(1.2, 3.2, edge);
+  float halo = exp(-edge / 9.0);
+  float fres = pow(1.0 - abs(dot(n, v)), 2.0);
+  vec3 glow = uColor * (0.1 + 0.15 * fres + 0.9 * halo + 0.9 * crackle) + mix(uColor, vec3(1.0), 0.75) * core;
+  // Drawn with p5's premultiplied BLEND: alpha dims what is behind, the colour adds on top.
+  gl_FragColor = vec4(glow * k, 0.45 * k);
+#else
+#if defined(LIT) || defined(CANDY)
   vec3 n = normalize(vNormal);
   vec3 v = normalize(-vViewPos);
   vec3 l = normalize(vec3(0.25, -0.75, 0.6)); // key light from above and behind the player
   float diff = max(dot(n, l), 0.0);
   float spec = pow(max(dot(n, normalize(l + v)), 0.0), 60.0);
+  vec3 r = reflect(-v, n);
+#endif
+#ifdef LIT
   float rim = pow(1.0 - abs(dot(n, v)), 2.2);
   vec3 c = uColor * (0.28 + 0.72 * diff) + vec3(0.9 * spec) + uColor * rim * uRim;
-  vec3 r = reflect(-v, n);
   float sky = smoothstep(-0.1, 0.9, -r.y);
   // A bright sky band and a sharp studio highlight make lit surfaces look like polished plastic.
   float band = smoothstep(0.55, 0.75, -r.y) * (1.0 - smoothstep(0.85, 0.98, -r.y));
   c += uGloss * (sky * 0.35 + band * 0.9 + pow(max(-r.y, 0.0), 20.0) * 0.8) * mix(vec3(1.0), uColor, 0.3);
-  if (uCandy > 0.5) {
-    // Satin faces with a light gloss, and polished, mirror-bright rounded edges and corners.
-    vec3 ap = abs(vLocal);
-    float mx = max(ap.x, max(ap.y, ap.z)), mn = min(ap.x, min(ap.y, ap.z));
-    float edge = smoothstep(0.6, 0.82, ap.x + ap.y + ap.z - mx - mn);  // 1 on the bevels, 0 on the flat faces
-    float grain = hash(floor(vLocal.xy * 140.0) + floor(vLocal.z * 140.0)) - 0.5;
-    float up = -r.y;
-    vec3 l2 = normalize(vec3(-0.45, -0.55, 1.0));
-    float h2 = max(dot(n, normalize(l2 + v)), 0.0);
-    // Faces: soft diffuse colour, darker towards the bottom, a broad dull sheen and a faint reflection.
-    vec3 face = uColor * (0.24 + 0.46 * diff) * (1.05 - 0.25 * clamp(vLocal.y, -1.0, 1.0) * step(0.0, abs(n.z) - 0.6));
-    face += mix(uColor, vec3(1.0), 0.4) * (pow(h2, 8.0) * 0.16 + smoothstep(0.3, 1.0, up) * 0.1);
-    face *= 1.0 + grain * 0.03;
-    // Edges: a sharp mirror of the scene, coloured by the metal, with white light strips and glints.
-    vec3 env = uColor * mix(0.1, 1.5, smoothstep(-0.1, 0.5, up));
-    env += vec3(1.0) * smoothstep(0.55, 0.62, up) * (1.0 - smoothstep(0.82, 0.88, up));
-    env += mix(uColor, vec3(1.0), 0.3) * smoothstep(0.6, 0.85, abs(r.x)) * 0.45;
-    env += vec3(pow(h2, 60.0) * 1.3 + spec * 1.2);
-    c = mix(face, env, edge);
-  }
   c = mix(c, uColor, uSelfLit);
+#endif
+#ifdef CANDY
+  // Note cubes: satin faces with a light gloss, and polished, mirror-bright rounded edges and corners.
+  vec3 ap = abs(vLocal);
+  float mx = max(ap.x, max(ap.y, ap.z)), mn = min(ap.x, min(ap.y, ap.z));
+  float edge = smoothstep(0.6, 0.82, ap.x + ap.y + ap.z - mx - mn);  // 1 on the bevels, 0 on the flat faces
+  float grain = hash(floor(vLocal.xy * 140.0) + floor(vLocal.z * 140.0)) - 0.5;
+  float up = -r.y;
+  vec3 l2 = normalize(vec3(-0.45, -0.55, 1.0));
+  float h2 = max(dot(n, normalize(l2 + v)), 0.0);
+  // Faces: soft diffuse colour, darker towards the bottom, a broad dull sheen and a faint reflection.
+  vec3 faceC = uColor * (0.24 + 0.46 * diff) * (1.05 - 0.25 * clamp(vLocal.y, -1.0, 1.0) * step(0.0, abs(n.z) - 0.6));
+  faceC += mix(uColor, vec3(1.0), 0.4) * (pow(h2, 8.0) * 0.16 + smoothstep(0.3, 1.0, up) * 0.1);
+  faceC *= 1.0 + grain * 0.03;
+  // Edges: a sharp mirror of the scene, coloured by the metal, with white light strips and glints.
+  vec3 env = uColor * mix(0.1, 1.5, smoothstep(-0.1, 0.5, up));
+  env += vec3(1.0) * smoothstep(0.55, 0.62, up) * (1.0 - smoothstep(0.82, 0.88, up));
+  env += mix(uColor, vec3(1.0), 0.3) * smoothstep(0.6, 0.85, abs(r.x)) * 0.45;
+  env += vec3(pow(h2, 60.0) * 1.3 + spec * 1.2);
+  vec3 c = mix(faceC, env, edge);
+#endif
+#ifdef EMIT
+  vec3 c = uColor;
+#endif
   float alpha = uAlpha;
   if (uRadial > 0.5) {
-    float d = 1.0 - min(1.0, length(vLocal.xy) * 2.0);
-    alpha *= d * d;
-    c *= d * d; // additive blending ignores alpha
+    float dr = 1.0 - min(1.0, length(vLocal.xy) * 2.0);
+    alpha *= dr * dr;
+    c *= dr * dr; // additive blending ignores alpha
   }
+#ifdef LIT
   if (uGrid.x > 0.5) {
     vec2 g = abs(fract(vLocal.xy / uGrid.y + 0.5) - 0.5) * uGrid.y;
     float line = 1.0 - smoothstep(0.0, uGrid.z, min(g.x, g.y));
     c += uGridColor * line * uGrid.w;
   }
-  float fog = smoothstep(uFog.x, uFog.y, length(vViewPos)) * uFogAmount;
-  if (uField > 0.5) {
-    // Dark tinted glass, a white-hot outline with a coloured halo, and crackling energy lines
-    // that drift across each face and gather near the edges.
-    vec3 d = (0.5 - abs(vLocal)) * uSize;  // world distance to each pair of faces
-    float face = min(d.x, min(d.y, d.z));
-    float edge = d.x + d.y + d.z - face - max(d.x, max(d.y, d.z)); // to the nearest edge of this face
-    vec3 wp = vLocal * uSize;
-    vec2 uv = face == d.x ? wp.zy : (face == d.y ? wp.xz : wp.xy);
-    vec2 q = uv / 38.0 + vec2(0.0, uTime * 0.35);
-    float f = fbm(q + 0.6 * vec2(fbm(q * 1.3 + uTime * 0.2), fbm(q * 1.3 - 3.1)));
-    float crackle = (1.0 - smoothstep(0.0, 0.018, abs(f - 0.5))) + 0.6 * (1.0 - smoothstep(0.0, 0.012, abs(f - 0.62)));
-    crackle *= 0.35 + 0.65 * exp(-edge / 22.0);
-    float core = 1.0 - smoothstep(1.2, 3.2, edge);
-    float halo = exp(-edge / 9.0);
-    float fres = pow(1.0 - abs(dot(n, v)), 2.0);
-    vec3 glow = uColor * (0.1 + 0.15 * fres + 0.9 * halo + 0.9 * crackle) + mix(uColor, vec3(1.0), 0.75) * core;
-    // Fade right next to the camera, so a wall sliding past the player never floods the screen.
-    float k = smoothstep(80.0, 450.0, length(vViewPos)) * (1.0 - fog);
-    // Drawn with p5's premultiplied BLEND: alpha dims what is behind, the colour adds on top.
-    gl_FragColor = vec4(glow * k, 0.45 * k);
-    return;
-  }
+#endif
   gl_FragColor = vec4(mix(c, uFogColor, fog), alpha);
+#endif
 }`;
 
 let fogColor = [0.03, 0.025, 0.07]; // tinted by the song's colours each frame
-let sceneShader;
-let cubeMesh, arrowMesh, arrowOutlineMesh, arrowGlowMeshes, dotMesh, dotOutlineMesh, dotGlowMeshes, halfCubeMesh;
+let sceneShaders, sparkShader;
+// Sparks: glowing streaks coloured per vertex, so a whole shower is one draw. Same fog as drawMesh.
+const SPARK_VERT = `
+precision highp float;
+attribute vec3 aPosition;
+attribute vec4 aVertexColor;
+uniform mat4 uModelViewMatrix;
+uniform mat4 uProjectionMatrix;
+varying vec3 vColor;
+varying vec3 vViewPos;
+void main() {
+  vec4 p = uModelViewMatrix * vec4(aPosition, 1.0);
+  vViewPos = p.xyz;
+  vColor = aVertexColor.rgb;
+  gl_Position = uProjectionMatrix * p;
+}`;
+const SPARK_FRAG = `
+precision highp float;
+varying vec3 vColor;
+varying vec3 vViewPos;
+uniform vec2 uFog;
+uniform vec3 uFogColor;
+void main() {
+  gl_FragColor = vec4(mix(vColor, uFogColor, smoothstep(uFog.x, uFog.y, length(vViewPos))), 1.0);
+}`;
+let cubeMesh, arrowMesh, arrowOutlineMesh, arrowGlowMesh, dotMesh, dotOutlineMesh, dotGlowMesh, halfCubeMesh;
 
 function initRenderer() {
-  sceneShader = createShader(SCENE_VERT, SCENE_FRAG);
+  const variant = (name) => createShader(SCENE_VERT, `#define ${name}\n` + SCENE_FRAG);
+  sparkShader = createShader(SPARK_VERT, SPARK_FRAG);
+  // p5 decides whether to re-enable depth writes by comparing the bound shader object itself, so every
+  // switch between these variants would undo depthMask(false) (haze, ribbons, walls). Keep the value
+  // p5 is about to compute, so a switch alone changes nothing.
+  const r = p5.instance._renderer, applyColorBlend = r._applyColorBlend;
+  r._applyColorBlend = function (colors, hasTransparency) {
+    if (this._isBlending && this.userFillShader) this._isBlending = hasTransparency || this.userFillShader;
+    return applyColorBlend.call(this, colors, hasTransparency);
+  };
+  sceneShaders = { EMIT: variant('EMIT'), LIT: variant('LIT'), CANDY: variant('CANDY'), FIELD: variant('FIELD') };
   cubeMesh = roundedBox(1, 0.36, 5, 'cube');
   halfCubeMesh = roundedBox(1, 0.22, 3, 'half', [0.5, 1, 1]);
   // A wide, flat wedge for an "up" cut: a bar near the bottom edge with a short point aiming
@@ -138,22 +193,26 @@ function initRenderer() {
   // The same wedge grown by a thin rim, drawn black behind the arrow so it reads on pale cubes.
   arrowOutlineMesh = polygonMesh(growPolygon(wedge, 0.035));
   // Rings of light around the arrow, drawn additively, so it looks lit from within like a light panel.
+  // All five rings are one mesh (one draw): additive blending adds them up the same in any order.
   const glowSizes = [0.03, 0.06, 0.09, 0.12, 0.15];
-  arrowGlowMeshes = glowSizes.map((d) => polygonMesh(growPolygon(wedge, d)));
+  arrowGlowMesh = polygonMesh(...glowSizes.map((d) => growPolygon(wedge, d)));
   const circle = (r) => Array.from({ length: 20 }, (_, i) => [Math.cos(i / 20 * TWO_PI) * r, Math.sin(i / 20 * TWO_PI) * r]);
   dotMesh = polygonMesh(circle(0.3));
   dotOutlineMesh = polygonMesh(circle(0.335));
-  dotGlowMeshes = glowSizes.map((d) => polygonMesh(circle(0.3 + d)));
+  dotGlowMesh = polygonMesh(...glowSizes.map((d) => circle(0.3 + d)));
 }
 
-// A flat mesh facing +z from a convex polygon's points (in order), as a triangle fan.
-function polygonMesh(points) {
+// A flat mesh facing +z from convex polygons' points (in order), each a triangle fan.
+// Several polygons are stacked 0.002 apart in z, in the order given.
+function polygonMesh(...polygons) {
   return buildGeometry(() => {
     beginShape(TRIANGLES);
     normal(0, 0, 1);
-    for (let i = 1; i < points.length - 1; i++) {
-      for (const [x, y] of [points[0], points[i], points[i + 1]]) vertex(x, y, 0);
-    }
+    polygons.forEach((points, k) => {
+      for (let i = 1; i < points.length - 1; i++) {
+        for (const [x, y] of [points[0], points[i], points[i + 1]]) vertex(x, y, k * 0.002);
+      }
+    });
     endShape();
   });
 }
@@ -214,27 +273,28 @@ function roundedBox(half, r, m, id, stretch = [1, 1, 1]) {
 // Draws a mesh with the scene shader. Options: emissive, rim, alpha, fog (0..1), grid,
 // field: [w, h, d] to draw a box as a force field.
 function drawMesh(mesh, rgb, o = {}) {
-  shader(sceneShader);
-  sceneShader.setUniform('uColor', [rgb[0] / 255, rgb[1] / 255, rgb[2] / 255]);
-  sceneShader.setUniform('uSelfLit', o.emissive || 0);
-  sceneShader.setUniform('uRim', o.rim || 0);
-  sceneShader.setUniform('uAlpha', o.alpha == null ? 1 : o.alpha);
-  sceneShader.setUniform('uFogAmount', o.fog == null ? 1 : o.fog);
-  sceneShader.setUniform('uFog', [o.fogNear || 700, o.fogFar || 4200]);
-  sceneShader.setUniform('uFogColor', fogColor);
-  sceneShader.setUniform('uGloss', o.gloss || 0);
-  sceneShader.setUniform('uCandy', o.candy ? 1 : 0);
-  sceneShader.setUniform('uRadial', o.radial ? 1 : 0);
-  sceneShader.setUniform('uField', o.field ? 1 : 0);
-  if (o.field) {
-    sceneShader.setUniform('uSize', o.field);
-    sceneShader.setUniform('uTime', millis() / 1000);
-  }
-  if (o.grid) {
-    sceneShader.setUniform('uGrid', o.grid);
-    sceneShader.setUniform('uGridColor', o.gridColor.map((x) => x / 255));
-  } else {
-    sceneShader.setUniform('uGrid', [0, 1, 1, 0]);
+  const kind = o.field ? 'FIELD' : o.candy ? 'CANDY' : o.emissive == 1 && !o.grid ? 'EMIT' : 'LIT';
+  const sh = sceneShaders[kind];
+  shader(sh);
+  sh.setUniform('uColor', [rgb[0] / 255, rgb[1] / 255, rgb[2] / 255]);
+  sh.setUniform('uAlpha', o.alpha == null ? 1 : o.alpha);
+  sh.setUniform('uFogAmount', o.fog == null ? 1 : o.fog);
+  sh.setUniform('uFog', [o.fogNear || 700, o.fogFar || 4200]);
+  sh.setUniform('uFogColor', fogColor);
+  sh.setUniform('uRadial', o.radial ? 1 : 0);
+  if (kind == 'FIELD') {
+    sh.setUniform('uSize', o.field);
+    sh.setUniform('uTime', millis() / 1000);
+  } else if (kind == 'LIT') {
+    sh.setUniform('uSelfLit', o.emissive || 0);
+    sh.setUniform('uRim', o.rim || 0);
+    sh.setUniform('uGloss', o.gloss || 0);
+    if (o.grid) {
+      sh.setUniform('uGrid', o.grid);
+      sh.setUniform('uGridColor', o.gridColor.map((x) => x / 255));
+    } else {
+      sh.setUniform('uGrid', [0, 1, 1, 0]);
+    }
   }
   if (mesh === 'box') box(1);
   else if (mesh === 'plane') plane(1, 1);
@@ -380,6 +440,12 @@ function drawTrack(L, R, mid, pulse) {
 // ---------- cut debris and sparks ----------
 
 const debris = [];
+// The six faces of a unit box, back first (so the front still adds over it), as corners (+-1 along the streak, across it, and in depth).
+const SPARK_FACES = [
+  [[-1, -1, -1], [-1, 1, -1], [1, 1, -1], [1, -1, -1]], [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]],
+  [[-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1]], [[-1, 1, -1], [-1, 1, 1], [1, 1, 1], [1, 1, -1]],
+  [[-1, -1, -1], [-1, -1, 1], [-1, 1, 1], [-1, 1, -1]], [[1, -1, -1], [1, 1, -1], [1, 1, 1], [1, -1, 1]],
+];
 const sparks = [];
 
 function spawnCut(block) {
@@ -429,20 +495,38 @@ function drawEffects(running) {
     drawMesh(halfCubeMesh, d.rgb, { rim: 0.9, emissive: 0.15, alpha: Math.min(1, d.life * 2.5) });
     pop();
   }
+  // All sparks go out as one shape (one draw call): a busy song keeps a hundred or more alive.
+  if (!sparks.length) return;
   blendMode(ADD);
+  shader(sparkShader);
+  sparkShader.setUniform('uFog', [700, 4200]);
+  sparkShader.setUniform('uFogColor', fogColor);
+  beginShape(TRIANGLES);
   for (let i = sparks.length - 1; i >= 0; i--) {
     const s = sparks[i];
     s.life -= dt;
     if (s.life <= 0 || s.z > BEAT_Z + 280) { sparks.splice(i, 1); continue; }
     s.vy += 600 * dt;
     s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
-    push();
-    translate(s.x, s.y, s.z);
-    // Each spark is a thin streak pointing along its flight.
-    rotateZ(Math.atan2(s.vy, s.vx));
-    scale(4 + Math.hypot(s.vx, s.vy) * 0.035, 1.6, 1.6);
-    drawMesh('box', scaled(s.rgb, Math.min(1, s.life * 3)), { emissive: 1 });
-    pop();
+    // Each spark is a thin streak (a box 1.6 thick) pointing along its flight.
+    const len = 4 + Math.hypot(s.vx, s.vy) * 0.035, a = Math.atan2(s.vy, s.vx);
+    const ux = Math.cos(a) * len / 2, uy = Math.sin(a) * len / 2, vx = -Math.sin(a) * 0.8, vy = Math.cos(a) * 0.8;
+    const c = scaled(s.rgb, Math.min(1, s.life * 3));
+    fill(c[0], c[1], c[2]);
+    const corner = (i, j, k) => [s.x + i * ux + j * vx, s.y + i * uy + j * vy, s.z + k * 0.8];
+    // Only the faces turned towards the camera can show, plus the back one: the old per-spark
+    // boxes added their front and back faces together, which is what makes sparks white-hot.
+    const ex = cam.eyeX - s.x, ey = cam.eyeY - s.y;
+    const along = (ex * ux + ey * uy) / (len / 2), across = (ex * vx + ey * vy) / 0.8;
+    const facing = [true, true, across < -0.8, across > 0.8, along < -len / 2, along > len / 2];
+    for (let f = 0; f < 6; f++) {
+      if (!facing[f]) continue;
+      const [p, q, r, t] = SPARK_FACES[f];
+      const P = corner(...p), Q = corner(...q), R = corner(...r), T = corner(...t);
+      vertex(...P); vertex(...Q); vertex(...R);
+      vertex(...P); vertex(...R); vertex(...T);
+    }
   }
+  endShape();
   blendMode(BLEND);
 }
