@@ -43,6 +43,12 @@ function initUi() {
     if (!isTouch()) $('song-search').focus(); // on a phone it would pop up the keyboard
   });
   $('song-search').addEventListener('input', renderSongList);
+  // A mouse wheel scrolls the album row sideways.
+  $('song-views').addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    $('song-views').scrollLeft += e.deltaY;
+    e.preventDefault();
+  }, { passive: false });
   $('custom-song').addEventListener('click', () => $('file-selector').click());
   $('play-button').addEventListener('click', () => { unlockAudio(); enterGameScreen(); startMap(); });
 
@@ -84,17 +90,140 @@ function renderAccount() {
   if (loggedIn) $('account-name').textContent = userInfo.name;
 }
 
+const songTitle = (song) => song.meta && song.meta.title ? song.meta.title : displayName(song.name);
+const byTitle = (a, b) => songTitle(a).localeCompare(songTitle(b), undefined, { sensitivity: 'base', numeric: true });
+
+// ---- likes: saved to the account when logged in, in this browser for guests ----
+
+const GUEST_LIKES_KEY = 'likedSongs';
+let likedSongs = new Set();
+
+async function saveLike(name, liked) {
+  const res = await fetch('/api/likes/' + encodeURIComponent(name), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ liked: liked }),
+  });
+  if (!res.ok) throw new Error('Could not save like (' + res.status + ')');
+}
+
+async function loadLikes() {
+  const guest = JSON.parse(localStorage.getItem(GUEST_LIKES_KEY) || '[]');
+  likedSongs = new Set(guest);
+  if (!loggedIn) return;
+  try {
+    const res = await fetch('/api/likes');
+    if (!res.ok) throw new Error('Could not load likes (' + res.status + ')');
+    likedSongs = new Set((await res.json()).likes);
+    // Songs liked before logging in move to the account.
+    const moving = guest.filter((name) => !likedSongs.has(name) && songs.some((s) => s.name == name));
+    await Promise.all(moving.map((name) => saveLike(name, true).then(() => likedSongs.add(name))));
+    localStorage.removeItem(GUEST_LIKES_KEY);
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+function toggleLike(song) {
+  const liked = !likedSongs.has(song.name);
+  const apply = (on) => { on ? likedSongs.add(song.name) : likedSongs.delete(song.name); renderSongList(); };
+  apply(liked);
+  if (!loggedIn) {
+    localStorage.setItem(GUEST_LIKES_KEY, JSON.stringify([...likedSongs]));
+    return;
+  }
+  saveLike(song.name, liked).catch((e) => {
+    console.error(e);
+    apply(!liked);
+    songError = "Couldn't save that like. Try again.";
+  });
+}
+
+// ---- browsing: all songs A to Z, liked songs, or one album ----
+
+function albumNames() {
+  return [...new Set(songs.map((s) => s.album).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+}
+
+function songsInView() {
+  const view = options.song_View;
+  if (view == 'liked') return songs.filter((s) => likedSongs.has(s.name));
+  if (view.startsWith('album:')) return songs.filter((s) => s.album == view.slice(6));
+  return songs;
+}
+
+function setSongView(view) {
+  options.song_View = view;
+  saveOptions();
+  for (const tile of $('song-views').children) tile.setAttribute('aria-pressed', String(tile.dataset.view == view));
+  $('song-list').scrollTop = 0;
+  renderSongList();
+}
+
+// The tile row above the search box. Built once the song list has loaded.
+function renderSongViews() {
+  const albums = albumNames();
+  if (!['all', 'liked'].includes(options.song_View) && !albums.includes(options.song_View.slice(6))) options.song_View = 'all';
+
+  const tile = (view, label, art) => {
+    const button = document.createElement('button');
+    button.className = 'view-tile';
+    button.dataset.view = view;
+    button.setAttribute('aria-pressed', String(view == options.song_View));
+    button.append(art);
+    const caption = document.createElement('span');
+    caption.className = 'view-label';
+    caption.textContent = label;
+    button.append(caption);
+    button.addEventListener('click', () => setSongView(view));
+    return button;
+  };
+  const icon = (className, markup) => {
+    const el = document.createElement('span');
+    el.className = 'view-icon ' + className;
+    el.innerHTML = markup; // fixed markup only, never song data
+    return el;
+  };
+
+  const tiles = [
+    tile('all', 'All songs', icon('view-icon-az', '<span>A</span><span>Z</span>')),
+    tile('liked', 'Liked', icon('view-icon-heart', HEART_SVG)),
+  ];
+  for (const album of albums) {
+    // The album shows the cover of its first song that has one.
+    const withCover = songs.filter((s) => s.album == album && s.meta && s.meta.cover && s.filenames.includes(s.meta.cover)).sort(byTitle)[0];
+    let art;
+    if (withCover) {
+      art = document.createElement('img');
+      art.className = 'view-cover';
+      art.alt = '';
+      art.loading = 'lazy';
+      art.src = songFileUrl(withCover, withCover.meta.cover);
+    } else {
+      art = document.createElement('span');
+      art.className = 'view-icon view-icon-album';
+      art.textContent = album.slice(0, 2);
+    }
+    tiles.push(tile('album:' + album, album, art));
+  }
+  $('song-views').replaceChildren(...tiles);
+}
+
+const HEART_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.4C1.5 7.8 3.6 4.5 7 4.5c2 0 3.6 1.1 5 3 1.4-1.9 3-3 5-3 3.4 0 5.5 3.3 4.3 6.6-1.8 4.8-9.3 9.4-9.3 9.4z"/></svg>';
+
 let fuse = null;
 let fuseSongs = null;
 
 function filteredSongs() {
+  const inView = songsInView();
   const query = $('song-search').value.trim();
-  if (!query) return songs;
+  if (!query) return inView.slice().sort(byTitle);
   if (fuseSongs !== songs) {
     fuse = new Fuse(songs, { keys: ['name', 'meta.title', 'meta.artist'] });
     fuseSongs = songs;
   }
-  return fuse.search(query).map((r) => r.item);
+  const allowed = new Set(inView);
+  return fuse.search(query).map((r) => r.item).filter((s) => allowed.has(s));
 }
 
 function renderSongList() {
@@ -102,8 +231,10 @@ function renderSongList() {
   list.replaceChildren();
   for (const song of filteredSongs()) {
     const li = document.createElement('li');
+    li.className = 'song-row';
     const button = document.createElement('button');
-    button.textContent = song.meta && song.meta.title ? song.meta.title : displayName(song.name);
+    button.className = 'song-pick';
+    button.textContent = songTitle(song);
     if (song.meta && song.meta.artist) {
       const artist = document.createElement('span');
       artist.className = 'muted';
@@ -119,13 +250,24 @@ function renderSongList() {
       renderSongList();
       await loadSong(song);
     });
-    li.append(button);
+
+    const heart = document.createElement('button');
+    heart.className = 'like-button';
+    heart.innerHTML = HEART_SVG;
+    heart.setAttribute('aria-pressed', String(likedSongs.has(song.name)));
+    heart.setAttribute('aria-label', 'Like ' + songTitle(song));
+    heart.addEventListener('click', () => toggleLike(song));
+
+    li.append(button, heart);
     list.append(li);
   }
   if (list.children.length == 0) {
     const li = document.createElement('li');
     li.className = 'muted';
-    li.textContent = songs.length ? 'No songs match' : 'No songs yet';
+    li.textContent = !songs.length ? 'No songs yet'
+      : $('song-search').value.trim() ? 'No songs match'
+      : options.song_View == 'liked' ? 'No liked songs yet. Tap the heart next to a song to add it here.'
+      : 'No songs here yet';
     list.append(li);
   }
 }

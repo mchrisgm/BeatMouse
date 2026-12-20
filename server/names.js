@@ -5,10 +5,17 @@ function isSafeName(name) {
   return typeof name === 'string' && NAME.test(name) && !name.startsWith('.') && !name.startsWith('_') && !name.includes('..');
 }
 
+// A song folder, optionally inside an album folder: "Song" or "Album/Song".
+function isSafeSongPath(path) {
+  if (typeof path !== 'string') return false;
+  const parts = path.split('/');
+  return parts.length <= 2 && parts.every(isSafeName);
+}
+
 const UPLOAD_EXTENSIONS = ['.dat', '.json', '.egg', '.ogg', '.png', '.jpg', '.jpeg'];
 
 function isUploadableFile(name) {
   return isSafeName(name) && UPLOAD_EXTENSIONS.some((ext) => name.toLowerCase().endsWith(ext));
 }
 
-module.exports = { isSafeName, isUploadableFile, UPLOAD_EXTENSIONS };
+module.exports = { isSafeName, isSafeSongPath, isUploadableFile, UPLOAD_EXTENSIONS };

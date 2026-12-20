@@ -1,8 +1,12 @@
 const { readInfo } = require('../Public/scripts/mapformat.js');
 
+const isInfo = (file) => file.toLowerCase() === 'info.dat';
+const hasInfo = (song) => [...song.files.keys()].some(isInfo);
+
 const TEMP_LINK_TTL_MS = 3 * 60 * 60 * 1000; // Dropbox temporary links last 4 hours
 
-// Songs are the folders directly under `root` in Dropbox. Folders starting with "_" hold app data.
+// Songs are the folders directly under `root` in Dropbox, or one level down inside an album
+// folder (named "Album/Song"). Folders starting with "_" hold app data.
 function createCatalog({ dbx, root = '', log }) {
   let songs = new Map();
   let lastRefresh = null;
@@ -19,7 +23,7 @@ function createCatalog({ dbx, root = '', log }) {
   }
 
   async function loadMeta(song, previous) {
-    const infoName = [...song.files.keys()].find((f) => f.toLowerCase() === 'info.dat');
+    const infoName = [...song.files.keys()].find(isInfo);
     if (!infoName) return null;
     const info = song.files.get(infoName);
     if (previous && previous.infoRev === info.rev) return previous.meta;
@@ -48,10 +52,20 @@ function createCatalog({ dbx, root = '', log }) {
     for (const e of entries) {
       if (e['.tag'] !== 'file') continue;
       const parts = e.path_display.slice(root.length + 1).split('/');
-      if (parts.length !== 2 || parts[0].startsWith('_')) continue;
-      const [name, file] = parts;
-      if (!next.has(name)) next.set(name, { name, files: new Map(), meta: null, infoRev: null });
+      if (parts.length < 2 || parts.length > 3 || parts.slice(0, -1).some((p) => p.startsWith('_'))) continue;
+      const file = parts.pop();
+      const name = parts.join('/');
+      const album = parts.length === 2 ? parts[0] : null;
+      if (!next.has(name)) next.set(name, { name, album, files: new Map(), meta: null, infoRev: null });
       next.get(name).files.set(file, { path: e.path_display, rev: e.rev });
+    }
+    // A folder holding song folders is an album. If it has its own Info.dat it is a song
+    // with stray subfolders instead, so those are dropped.
+    for (const song of [...next.values()]) {
+      const parent = song.album && next.get(song.album);
+      if (!parent) continue;
+      if (hasInfo(parent)) next.delete(song.name);
+      else next.delete(song.album);
     }
     for (const song of next.values()) {
       song.meta = await loadMeta(song, songs.get(song.name));
@@ -93,6 +107,7 @@ function createCatalog({ dbx, root = '', log }) {
   function list() {
     return [...songs.values()].map((s) => ({
       name: s.name,
+      album: s.album,
       filenames: [...s.files.keys()],
       revs: Object.fromEntries([...s.files].map(([f, v]) => [f, v.rev])),
       meta: s.meta,

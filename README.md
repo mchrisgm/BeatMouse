@@ -34,6 +34,8 @@ Login, leaderboards and uploads are switched off until all four Discord/JWT vari
 
 Each folder directly under the songs folder is one song, in Beat Saber format: an `Info.dat`, one `.dat` file per difficulty (map versions v2, v3 and v4; `OneSaber`, `Standard` and `NoArrows` difficulties are played, OneSaber listed first), a cover image and one `.ogg`/`.egg` audio file. Folders whose name starts with `_` are ignored.
 
+To group songs into an album, put their song folders inside one folder named after the album (`Neon Nights/Midnight Drive/Info.dat`). Albums show as tiles above the song list, next to All songs (A to Z) and Liked. The upload page has an optional Album box that does the same.
+
 The server reads the song list and each `Info.dat` on startup and every few minutes after that. The client downloads a song's files when it is selected, and the browser caches each file version, so replaying a song loads instantly.
 
 Admins (see `ADMIN_IDS`) can add songs at `/upload.html` by picking a song zip. Anyone can play a song zip from their own disk with **Custom Song** in the song list; nothing is uploaded for that.
@@ -41,6 +43,8 @@ Admins (see `ADMIN_IDS`) can add songs at `/upload.html` by picking a song zip. 
 ## Leaderboards
 
 Logged-in players' best score per song and difficulty is saved to `_beatmouse/scores.json` in the songs folder, and the top five show on the Leaderboard panel. Scores are reported by the browser, so the server only rejects impossible numbers. The file is written by a single server process, so run one instance (or move scores to a database first).
+
+Liked songs (the heart on each song row) are saved per Discord account to `_beatmouse/likes.json`; guests keep theirs in the browser, and they move to the account on first login.
 
 ## API
 

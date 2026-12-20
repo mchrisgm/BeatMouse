@@ -43,11 +43,13 @@ async function preload() {
   loggedIn = Boolean(userInfo);
   renderAccount();
 
-  songs = list.sort((a, b) => a.name.localeCompare(b.name));
+  songs = list.sort(byTitle);
   // Fall back to the first song when the saved one was removed or renamed.
   selected_Song = songs.find((s) => s.name == options['song_Name']) || songs[0];
   options['song_Name'] = selected_Song ? selected_Song.name : '';
+  renderSongViews();
   renderSongList();
+  loadLikes().then(renderSongList);
 
   try {
     sliceBuffer = await loadSoundBuffer('sounds/HitShortRight2.ogg');

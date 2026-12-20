@@ -2,6 +2,7 @@ const form = document.getElementById("upload-form");
 const statusText = document.getElementById("status");
 const zipInput = document.getElementById("zip");
 const nameInput = document.getElementById("name");
+const albumInput = document.getElementById("album");
 const log = document.getElementById("log");
 
 const ALLOWED = [".dat", ".json", ".egg", ".ogg", ".png", ".jpg", ".jpeg"];
@@ -50,7 +51,8 @@ zipInput.addEventListener("change", async () => {
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const button = form.querySelector("button");
-  const song = nameInput.value.trim();
+  const album = albumInput.value.trim();
+  const song = album ? `${album}/${nameInput.value.trim()}` : nameInput.value.trim();
   log.replaceChildren();
   button.disabled = true;
   try {
@@ -90,5 +92,8 @@ form.addEventListener("submit", async (event) => {
   } else {
     statusText.textContent = `Logged in as ${user.name}.`;
     form.hidden = false;
+    // Suggest the albums that already exist.
+    const songs = await fetch("/api/songs").then((r) => (r.ok ? r.json() : [])).catch(() => []);
+    for (const name of new Set(songs.map((s) => s.album).filter(Boolean))) document.getElementById("albums").append(new Option(name));
   }
 })();
