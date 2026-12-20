@@ -25,7 +25,7 @@ varying vec3 vNormal;
 varying vec3 vViewPos;
 varying vec3 vLocal;
 uniform vec3 uColor;
-uniform float uEmissive;  // 0 lit, 1 glows its own colour
+uniform float uSelfLit;  // 0 lit, 1 glows its own colour
 uniform float uRim;       // fresnel edge glow
 uniform float uAlpha;
 uniform float uFogAmount; // 1 fades fully into the dark at uFog.y
@@ -34,6 +34,7 @@ uniform vec3 uFogColor;
 uniform vec4 uGrid;       // x: on, y: cell size, z: line width, w: brightness
 uniform vec3 uGridColor;
 uniform float uGloss;     // fake sky reflection, for glossy candy-like cubes
+uniform float uCandy;     // 1: notes, a deep coloured body under a clear lacquer that reflects a bright studio
 uniform float uRadial;    // 1: a soft round glow that fades out from the centre of a plane
 uniform float uField;     // 1: a see-through force-field wall (drawn additively, see drawMesh)
 uniform vec3 uSize;       // the box's size in world units, for uField
@@ -64,7 +65,27 @@ void main() {
   // A bright sky band and a sharp studio highlight make lit surfaces look like polished plastic.
   float band = smoothstep(0.55, 0.75, -r.y) * (1.0 - smoothstep(0.85, 0.98, -r.y));
   c += uGloss * (sky * 0.35 + band * 0.9 + pow(max(-r.y, 0.0), 20.0) * 0.8) * mix(vec3(1.0), uColor, 0.3);
-  c = mix(c, uColor, uEmissive);
+  if (uCandy > 0.5) {
+    // Satin faces with a light gloss, and polished, mirror-bright rounded edges and corners.
+    vec3 ap = abs(vLocal);
+    float mx = max(ap.x, max(ap.y, ap.z)), mn = min(ap.x, min(ap.y, ap.z));
+    float edge = smoothstep(0.6, 0.82, ap.x + ap.y + ap.z - mx - mn);  // 1 on the bevels, 0 on the flat faces
+    float grain = hash(floor(vLocal.xy * 140.0) + floor(vLocal.z * 140.0)) - 0.5;
+    float up = -r.y;
+    vec3 l2 = normalize(vec3(-0.45, -0.55, 1.0));
+    float h2 = max(dot(n, normalize(l2 + v)), 0.0);
+    // Faces: soft diffuse colour, darker towards the bottom, a broad dull sheen and a faint reflection.
+    vec3 face = uColor * (0.24 + 0.46 * diff) * (1.05 - 0.25 * clamp(vLocal.y, -1.0, 1.0) * step(0.0, abs(n.z) - 0.6));
+    face += mix(uColor, vec3(1.0), 0.4) * (pow(h2, 8.0) * 0.16 + smoothstep(0.3, 1.0, up) * 0.1);
+    face *= 1.0 + grain * 0.03;
+    // Edges: a sharp mirror of the scene, coloured by the metal, with white light strips and glints.
+    vec3 env = uColor * mix(0.1, 1.5, smoothstep(-0.1, 0.5, up));
+    env += vec3(1.0) * smoothstep(0.55, 0.62, up) * (1.0 - smoothstep(0.82, 0.88, up));
+    env += mix(uColor, vec3(1.0), 0.3) * smoothstep(0.6, 0.85, abs(r.x)) * 0.45;
+    env += vec3(pow(h2, 60.0) * 1.3 + spec * 1.2);
+    c = mix(face, env, edge);
+  }
+  c = mix(c, uColor, uSelfLit);
   float alpha = uAlpha;
   if (uRadial > 0.5) {
     float d = 1.0 - min(1.0, length(vLocal.xy) * 2.0);
@@ -104,31 +125,50 @@ void main() {
 
 let fogColor = [0.03, 0.025, 0.07]; // tinted by the song's colours each frame
 let sceneShader;
-let cubeMesh, arrowMesh, dotMesh, halfCubeMesh;
+let cubeMesh, arrowMesh, arrowOutlineMesh, arrowGlowMeshes, dotMesh, dotOutlineMesh, dotGlowMeshes, halfCubeMesh;
 
 function initRenderer() {
   sceneShader = createShader(SCENE_VERT, SCENE_FRAG);
-  cubeMesh = roundedBox(1, 0.22, 3, 'cube');
+  cubeMesh = roundedBox(1, 0.36, 5, 'cube');
   halfCubeMesh = roundedBox(1, 0.22, 3, 'half', [0.5, 1, 1]);
-  arrowMesh = buildGeometry(() => {
+  // A wide, flat wedge for an "up" cut: a bar near the bottom edge with a short point aiming
+  // up (-y). Block rotates it to the cut direction, so it always sits on the side you swing from.
+  const wedge = [[-0.7, 0.62], [0.7, 0.62], [0.7, 0.5], [0, 0.18], [-0.7, 0.5]];
+  arrowMesh = polygonMesh(wedge);
+  // The same wedge grown by a thin rim, drawn black behind the arrow so it reads on pale cubes.
+  arrowOutlineMesh = polygonMesh(growPolygon(wedge, 0.035));
+  // Rings of light around the arrow, drawn additively, so it looks lit from within like a light panel.
+  const glowSizes = [0.03, 0.06, 0.09, 0.12, 0.15];
+  arrowGlowMeshes = glowSizes.map((d) => polygonMesh(growPolygon(wedge, d)));
+  const circle = (r) => Array.from({ length: 20 }, (_, i) => [Math.cos(i / 20 * TWO_PI) * r, Math.sin(i / 20 * TWO_PI) * r]);
+  dotMesh = polygonMesh(circle(0.3));
+  dotOutlineMesh = polygonMesh(circle(0.335));
+  dotGlowMeshes = glowSizes.map((d) => polygonMesh(circle(0.3 + d)));
+}
+
+// A flat mesh facing +z from a convex polygon's points (in order), as a triangle fan.
+function polygonMesh(points) {
+  return buildGeometry(() => {
     beginShape(TRIANGLES);
     normal(0, 0, 1);
-    // A wide, flat wedge for an "up" cut: a bar near the bottom edge with a short point aiming
-    // up (-y). Block rotates it to the cut direction, so it always sits on the side you swing from.
-    vertex(-0.7, 0.62, 0); vertex(0.7, 0.62, 0); vertex(0.7, 0.5, 0);
-    vertex(-0.7, 0.62, 0); vertex(0.7, 0.5, 0); vertex(-0.7, 0.5, 0);
-    vertex(-0.7, 0.5, 0); vertex(0.7, 0.5, 0); vertex(0, 0.18, 0);
-    endShape();
-  });
-  dotMesh = buildGeometry(() => {
-    beginShape(TRIANGLES);
-    normal(0, 0, 1);
-    const n = 20;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * TWO_PI, b = ((i + 1) / n) * TWO_PI;
-      vertex(0, 0, 0); vertex(Math.cos(a) * 0.3, Math.sin(a) * 0.3, 0); vertex(Math.cos(b) * 0.3, Math.sin(b) * 0.3, 0);
+    for (let i = 1; i < points.length - 1; i++) {
+      for (const [x, y] of [points[0], points[i], points[i + 1]]) vertex(x, y, 0);
     }
     endShape();
+  });
+}
+
+// A convex polygon pushed out by d on every side (mitred corners).
+function growPolygon(points, d) {
+  const n = points.length;
+  let area = 0;
+  for (let i = 0; i < n; i++) { const [a, b] = [points[i], points[(i + 1) % n]]; area += a[0] * b[1] - b[0] * a[1]; }
+  const s = area > 0 ? 1 : -1; // outward normal side depends on winding
+  const normalOf = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); return [s * dy / l, -s * dx / l]; };
+  return points.map((p, i) => {
+    const n1 = normalOf(points[(i + n - 1) % n], p), n2 = normalOf(p, points[(i + 1) % n]);
+    const m = [n1[0] + n2[0], n1[1] + n2[1]], k = d / (1 + n1[0] * n2[0] + n1[1] * n2[1]);
+    return [p[0] + m[0] * k, p[1] + m[1] * k];
   });
 }
 
@@ -176,13 +216,14 @@ function roundedBox(half, r, m, id, stretch = [1, 1, 1]) {
 function drawMesh(mesh, rgb, o = {}) {
   shader(sceneShader);
   sceneShader.setUniform('uColor', [rgb[0] / 255, rgb[1] / 255, rgb[2] / 255]);
-  sceneShader.setUniform('uEmissive', o.emissive || 0);
+  sceneShader.setUniform('uSelfLit', o.emissive || 0);
   sceneShader.setUniform('uRim', o.rim || 0);
   sceneShader.setUniform('uAlpha', o.alpha == null ? 1 : o.alpha);
   sceneShader.setUniform('uFogAmount', o.fog == null ? 1 : o.fog);
   sceneShader.setUniform('uFog', [o.fogNear || 700, o.fogFar || 4200]);
   sceneShader.setUniform('uFogColor', fogColor);
   sceneShader.setUniform('uGloss', o.gloss || 0);
+  sceneShader.setUniform('uCandy', o.candy ? 1 : 0);
   sceneShader.setUniform('uRadial', o.radial ? 1 : 0);
   sceneShader.setUniform('uField', o.field ? 1 : 0);
   if (o.field) {
@@ -217,6 +258,16 @@ const beatPulse = (beat) => Math.exp(-(beat - Math.floor(beat)) * 5);
 
 function scaled(rgb, k) {
   return [Math.min(255, rgb[0] * k), Math.min(255, rgb[1] * k), Math.min(255, rgb[2] * k)];
+}
+
+// A tinted colour pushed to full, candy-like saturation and brightness, so pale map or stage
+// colours still read as clearly coloured notes. Greys (and white or black) are left alone.
+function vivid(rgb) {
+  const max = Math.max(...rgb), min = Math.min(...rgb);
+  if (max == 0 || (max - min) / max < 0.12) return rgb;
+  const v = Math.max(max, 230), sat = Math.max((max - min) / max, 0.85);
+  // Keep the hue: scale each channel's place between min and max onto the new range.
+  return rgb.map((c) => v * (1 - sat * (max - c) / (max - min)));
 }
 
 function mixColor(a, b, t) {

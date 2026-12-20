@@ -55,11 +55,12 @@ let noteSpeed = 2000;
 const noteAhead = 3600;
 // z where a note sits exactly on its beat (the beat line), and how far before and after it a cut counts.
 // The camera sits cameraDistance() behind it (script.js). The window is set in seconds, so it is the same at any note speed.
+// Wide enough that a slow map (NJS 10) still counts a cut about as far before the line as the old fixed speed did.
 const BEAT_Z = 600;
-const HIT_EARLY_SECONDS = 0.075;
-const HIT_LATE_SECONDS = 0.11;
-let HIT_EARLY = 150;
-let HIT_LATE = 220;
+const HIT_EARLY_SECONDS = 0.13;
+const HIT_LATE_SECONDS = 0.15;
+let HIT_EARLY = 260;
+let HIT_LATE = 300;
 let songError = '';
 let firstActive = 0;
 let songDuration;
