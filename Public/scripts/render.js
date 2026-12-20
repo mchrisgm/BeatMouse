@@ -35,6 +35,22 @@ uniform vec4 uGrid;       // x: on, y: cell size, z: line width, w: brightness
 uniform vec3 uGridColor;
 uniform float uGloss;     // fake sky reflection, for glossy candy-like cubes
 uniform float uRadial;    // 1: a soft round glow that fades out from the centre of a plane
+uniform float uField;     // 1: a see-through force-field wall (drawn additively, see drawMesh)
+uniform vec3 uSize;       // the box's size in world units, for uField
+uniform float uTime;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p) {
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + 1.7; a *= 0.5; }
+  return s;
+}
+
 void main() {
   vec3 n = normalize(vNormal);
   vec3 v = normalize(-vViewPos);
@@ -61,6 +77,28 @@ void main() {
     c += uGridColor * line * uGrid.w;
   }
   float fog = smoothstep(uFog.x, uFog.y, length(vViewPos)) * uFogAmount;
+  if (uField > 0.5) {
+    // Dark tinted glass, a white-hot outline with a coloured halo, and crackling energy lines
+    // that drift across each face and gather near the edges.
+    vec3 d = (0.5 - abs(vLocal)) * uSize;  // world distance to each pair of faces
+    float face = min(d.x, min(d.y, d.z));
+    float edge = d.x + d.y + d.z - face - max(d.x, max(d.y, d.z)); // to the nearest edge of this face
+    vec3 wp = vLocal * uSize;
+    vec2 uv = face == d.x ? wp.zy : (face == d.y ? wp.xz : wp.xy);
+    vec2 q = uv / 38.0 + vec2(0.0, uTime * 0.35);
+    float f = fbm(q + 0.6 * vec2(fbm(q * 1.3 + uTime * 0.2), fbm(q * 1.3 - 3.1)));
+    float crackle = (1.0 - smoothstep(0.0, 0.018, abs(f - 0.5))) + 0.6 * (1.0 - smoothstep(0.0, 0.012, abs(f - 0.62)));
+    crackle *= 0.35 + 0.65 * exp(-edge / 22.0);
+    float core = 1.0 - smoothstep(1.2, 3.2, edge);
+    float halo = exp(-edge / 9.0);
+    float fres = pow(1.0 - abs(dot(n, v)), 2.0);
+    vec3 glow = uColor * (0.1 + 0.15 * fres + 0.9 * halo + 0.9 * crackle) + mix(uColor, vec3(1.0), 0.75) * core;
+    // Fade right next to the camera, so a wall sliding past the player never floods the screen.
+    float k = smoothstep(80.0, 450.0, length(vViewPos)) * (1.0 - fog);
+    // Drawn with p5's premultiplied BLEND: alpha dims what is behind, the colour adds on top.
+    gl_FragColor = vec4(glow * k, 0.45 * k);
+    return;
+  }
   gl_FragColor = vec4(mix(c, uFogColor, fog), alpha);
 }`;
 
@@ -165,7 +203,8 @@ function roundedBox(half, r, m, id, stretch = [1, 1, 1]) {
   return g;
 }
 
-// Draws a mesh with the scene shader. Options: emissive, rim, alpha, fog (0..1), grid.
+// Draws a mesh with the scene shader. Options: emissive, rim, alpha, fog (0..1), grid,
+// field: [w, h, d] to draw a box as a force field.
 function drawMesh(mesh, rgb, o = {}) {
   shader(sceneShader);
   sceneShader.setUniform('uColor', [rgb[0] / 255, rgb[1] / 255, rgb[2] / 255]);
@@ -177,6 +216,11 @@ function drawMesh(mesh, rgb, o = {}) {
   sceneShader.setUniform('uFogColor', fogColor);
   sceneShader.setUniform('uGloss', o.gloss || 0);
   sceneShader.setUniform('uRadial', o.radial ? 1 : 0);
+  sceneShader.setUniform('uField', o.field ? 1 : 0);
+  if (o.field) {
+    sceneShader.setUniform('uSize', o.field);
+    sceneShader.setUniform('uTime', millis() / 1000);
+  }
   if (o.grid) {
     sceneShader.setUniform('uGrid', o.grid);
     sceneShader.setUniform('uGridColor', o.gridColor.map((x) => x / 255));
