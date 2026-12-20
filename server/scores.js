@@ -1,68 +1,21 @@
 const KEEP_PER_BOARD = 100;
 const MAX_POINTS_PER_NOTE = 130 * 8; // best cut (100 swing + 30 accuracy) at the 8x combo cap
 
-// shortcut: leaderboards live in one JSON file in Dropbox, written by one server process.
-// Last write wins, so move to a real database before running more than one instance.
-function createScores({ dbx, path, log, saveDelayMs = 2000, retryDelayMs = 30000 }) {
-  let boards = {};
-  let saveTimer = null;
-  let saving = Promise.resolve();
+const { createJsonStore } = require('./jsonstore');
 
-  let loading = null;
-  let loaded = false;
-
-  // Never start from empty after a failed read, or the next save would wipe the saved scores.
-  function ensureLoaded() {
-    if (loaded) return Promise.resolve();
-    loading ||= (async () => {
-      try {
-        const res = await dbx.filesDownload({ path });
-        boards = JSON.parse(Buffer.from(res.result.fileBinary).toString('utf8'));
-      } catch (err) {
-        const summary = err && err.error && err.error.error_summary;
-        if (!(summary && summary.startsWith('path/not_found'))) {
-          log.error('could not load scores', { error: err.message });
-          throw Object.assign(new Error('Leaderboards are unavailable right now'), { status: 503, expose: true });
-        }
-        boards = {};
-      }
-      loaded = true;
-    })().finally(() => { loading = null; });
-    return loading;
-  }
-  ensureLoaded().catch(() => {});
-
-  function save() {
-    const contents = JSON.stringify(boards);
-    saving = saving
-      .then(() => dbx.filesUpload({ path, contents, mode: { '.tag': 'overwrite' } }))
-      .catch((err) => {
-        log.error('could not save scores, will retry', { error: err.message });
-        scheduleSave(retryDelayMs);
-      });
-    return saving;
-  }
-
-  function scheduleSave(delay = saveDelayMs) {
-    if (saveTimer) return;
-    saveTimer = setTimeout(() => { saveTimer = null; save(); }, delay);
-  }
-
-  async function flush() {
-    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; save(); }
-    await saving;
-  }
+function createScores(opts) {
+  const store = createJsonStore({ ...opts, label: 'leaderboards' });
 
   const key = (song, difficulty) => `${song}/${difficulty}`;
 
   async function top(song, difficulty, limit = 10) {
-    await ensureLoaded();
+    const boards = await store.read();
     return (boards[key(song, difficulty)] || []).slice(0, limit).map(({ name, score, hit, notes, at }) => ({ name, score, hit, notes, at }));
   }
 
   // Keeps each player's best run per song and difficulty.
   async function submit({ song, difficulty, user, score, hit, notes }) {
-    await ensureLoaded();
+    const boards = await store.read();
     const board = (boards[key(song, difficulty)] ||= []);
     const existing = board.find((e) => e.id === user.id);
     if (existing && existing.score >= score) return { improved: false, best: existing.score };
@@ -71,11 +24,11 @@ function createScores({ dbx, path, log, saveDelayMs = 2000, retryDelayMs = 30000
     board.push(entry);
     board.sort((a, b) => b.score - a.score);
     board.length = Math.min(board.length, KEEP_PER_BOARD);
-    scheduleSave();
+    store.changed();
     return { improved: true, best: score };
   }
 
-  return { top, submit, flush };
+  return { top, submit, flush: store.flush };
 }
 
 function validateRun(body) {

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const jwt = require('jsonwebtoken');
 const { createCatalog } = require('../server/catalog');
 const { createScores } = require('../server/scores');
+const { createLikes } = require('../server/likes');
 const { createApp } = require('../server/app');
 
 const SECRET = 'test-secret';
@@ -71,7 +72,7 @@ const fakeOauth = {
   },
 };
 
-let server, base, dbx, scores, fetchCalls;
+let server, base, dbx, scores, likes, fetchCalls;
 
 async function start({ failUpstream = false } = {}) {
   dbx = fakeDropbox();
@@ -79,6 +80,7 @@ async function start({ failUpstream = false } = {}) {
   catalog.start(0);
   await catalog.whenReady(1000);
   scores = createScores({ dbx, path: '/_beatmouse/scores.json', log: quiet, saveDelayMs: 0 });
+  likes = createLikes({ dbx, path: '/_beatmouse/likes.json', log: quiet, saveDelayMs: 0 });
   fetchCalls = [];
   const fetchImpl = async (url) => {
     fetchCalls.push(url);
@@ -86,7 +88,7 @@ async function start({ failUpstream = false } = {}) {
     const body = Buffer.from(dbx.files.get(url.replace('https://dl.example', '')));
     return new Response(body, { headers: { 'content-length': String(body.length) } });
   };
-  const app = createApp({ catalog, scores, dbx, oauth: fakeOauth, jwtSecret: SECRET, adminIds: ['1'], log: quiet, fetchImpl });
+  const app = createApp({ catalog, scores, likes, dbx, oauth: fakeOauth, jwtSecret: SECRET, adminIds: ['1'], log: quiet, fetchImpl });
   server = app.listen(0);
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -219,8 +221,53 @@ test('uploads are admin only and only take safe names', async () => {
   assert.equal(dbx.uploads[0].path, '/New Song/Info.dat');
   assert.equal(dbx.uploads[0].contents.toString(), 'data');
 
+  assert.equal((await put(`/api/songs/${encodeURIComponent('Album/Song')}/files/Info.dat`, admin)).status, 201);
+  assert.equal(dbx.uploads[1].path, '/Album/Song/Info.dat');
+  assert.equal((await put(`/api/songs/${encodeURIComponent('A/B/C')}/files/Info.dat`, admin)).status, 400);
+  assert.equal((await put(`/api/songs/${encodeURIComponent('A/_x')}/files/Info.dat`, admin)).status, 400);
+
   const refreshed = await fetch(`${base}/api/songs/refresh`, { method: 'POST', headers: { cookie: admin } });
-  assert.equal((await refreshed.json()).songs, 3);
+  assert.equal((await refreshed.json()).songs, 4);
+});
+
+test('song folders inside an album folder are listed with their album', async () => {
+  const d = fakeDropbox();
+  d.files.set('/Chill Mix/Lone_Digger/Info.dat', JSON.stringify(info));
+  d.files.set('/Chill Mix/Lone_Digger/song.egg', 'audio');
+  d.files.set('/Chill Mix/cover.jpg', 'img'); // album folder's own files are not a song
+  d.files.set('/Lone_Digger/extras/readme.dat', 'x'); // a song's subfolder is not an album
+  d.files.set('/_beatmouse/backup/old.dat', 'x');
+  const catalog = createCatalog({ dbx: d, log: quiet });
+  assert.equal(await catalog.refresh(), true);
+  const list = catalog.list();
+  assert.deepEqual(list.map((s) => [s.name, s.album]).sort(), [['Chill Mix/Lone_Digger', 'Chill Mix'], ['Lone_Digger', null], ['Other', null]]);
+  assert.equal(list.find((s) => s.album).meta.title, 'Lone Digger');
+  assert.equal(catalog.filePath('Chill Mix/Lone_Digger', 'song.egg'), '/Chill Mix/Lone_Digger/song.egg');
+});
+
+test('likes need a login, are kept per player and saved', async () => {
+  const put = (song, liked, cookie) => fetch(`${base}/api/likes/${encodeURIComponent(song)}`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
+    body: JSON.stringify({ liked }),
+  });
+  const get = (cookie) => fetch(`${base}/api/likes`, { headers: { cookie } }).then((r) => r.json());
+  assert.equal((await fetch(`${base}/api/likes`)).status, 401);
+  assert.equal((await put('Lone_Digger', true)).status, 401);
+
+  const a = cookieFor('5'), b = cookieFor('6');
+  assert.equal((await put('Lone_Digger', 'yes', a)).status, 400);
+  assert.equal((await put('Nope', true, a)).status, 400);
+  assert.deepEqual((await (await put('Lone_Digger', true, a)).json()).likes, ['Lone_Digger']);
+  await put('Lone_Digger', true, a); // liking twice keeps one entry
+  await put('Other', true, a);
+  assert.deepEqual((await get(a)).likes, ['Lone_Digger', 'Other']);
+  assert.deepEqual((await get(b)).likes, []);
+  assert.deepEqual((await (await put('Lone_Digger', false, a)).json()).likes, ['Other']);
+  assert.equal((await put('Gone', false, a)).status, 200); // unliking a removed song is fine
+
+  await likes.flush();
+  assert.deepEqual(JSON.parse(dbx.files.get('/_beatmouse/likes.json')), { 5: ['Other'] });
 });
 
 test('sends security headers', async () => {

@@ -5,6 +5,7 @@ const DiscordOauth2 = require('discord-oauth2');
 const log = require('./server/log');
 const { createCatalog } = require('./server/catalog');
 const { createScores } = require('./server/scores');
+const { createLikes } = require('./server/likes');
 const { createApp } = require('./server/app');
 
 const env = process.env;
@@ -22,10 +23,12 @@ const oauth = loginConfigured
 
 const catalog = createCatalog({ dbx, root: songsRoot, log });
 const scores = createScores({ dbx, path: `${songsRoot}/_beatmouse/scores.json`, log });
+const likes = createLikes({ dbx, path: `${songsRoot}/_beatmouse/likes.json`, log });
 
 const app = createApp({
   catalog,
   scores,
+  likes,
   dbx,
   oauth,
   jwtSecret: loginConfigured ? env.JWTPASS : null,
@@ -42,7 +45,7 @@ const server = app.listen(env.PORT || 3000, () => {
 async function shutdown(signal) {
   log.info('shutting down', { signal });
   server.close();
-  await scores.flush();
+  await Promise.all([scores.flush(), likes.flush()]);
   process.exit(0);
 }
 process.on('SIGTERM', shutdown);

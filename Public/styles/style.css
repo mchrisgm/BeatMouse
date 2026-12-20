@@ -661,7 +661,7 @@ input[type="range"]::-moz-range-thumb {
   font-size: 0.9rem;
 }
 
-.song-list button {
+.song-list .song-pick {
   position: relative;
   display: block;
   width: 100%;
@@ -675,17 +675,17 @@ input[type="range"]::-moz-range-thumb {
   transition: background-color 140ms ease;
 }
 
-.song-list button .muted {
+.song-list .song-pick .muted {
   display: block;
   font-size: 0.8rem;
   font-weight: 400;
 }
 
-.song-list button[aria-pressed="true"] {
+.song-list .song-pick[aria-pressed="true"] {
   background: linear-gradient(90deg, rgba(255, 45, 85, 0.22), rgba(61, 107, 255, 0.12));
 }
 
-.song-list button[aria-pressed="true"]::before {
+.song-list .song-pick[aria-pressed="true"]::before {
   content: '';
   position: absolute;
   left: 0;
@@ -697,7 +697,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 @media (hover: hover) {
-  .song-list button:hover {
+  .song-list .song-pick:hover {
     background-color: var(--surface-hover);
   }
 }
@@ -947,7 +947,7 @@ input[type="range"]::-moz-range-thumb {
     justify-content: flex-start;
   }
 
-  .song-list button {
+  .song-list .song-pick {
     min-height: 44px;
     padding: 6px 12px;
   }
@@ -1359,7 +1359,7 @@ body.touch .mouse-only {
 .panel-title,
 .tabs button,
 .btn,
-.song-list button,
+.song-list .song-pick,
 .song-meta h3,
 .difficulties button,
 .stats,
@@ -1498,7 +1498,7 @@ body.touch .mouse-only {
   margin-top: 2px;
 }
 
-.song-list button {
+.song-list .song-pick {
   border-radius: 6px;
   font-size: 1.35rem;
   line-height: 1;
@@ -1506,22 +1506,22 @@ body.touch .mouse-only {
   padding: 9px 14px 6px;
 }
 
-.song-list button .muted {
+.song-list .song-pick .muted {
   margin-top: 2px;
   font-size: 0.95rem;
   text-transform: none;
 }
 
-.song-list button[aria-pressed="true"] {
+.song-list .song-pick[aria-pressed="true"] {
   background: #fff;
   color: #0b1220;
 }
 
-.song-list button[aria-pressed="true"] .muted {
+.song-list .song-pick[aria-pressed="true"] .muted {
   color: #4a5670;
 }
 
-.song-list button[aria-pressed="true"]::before {
+.song-list .song-pick[aria-pressed="true"]::before {
   display: none;
 }
 
@@ -1666,7 +1666,7 @@ body.touch .mouse-only {
   .stats { margin: 6px 0 0 !important; font-size: 1.05rem; min-width: 9em; }
   .difficulties { flex-direction: row; width: auto; justify-content: flex-start; }
   .difficulties button { padding: 0 0.9em; }
-  .song-list button { font-size: 1.2rem; }
+  .song-list .song-pick { font-size: 1.2rem; }
   .btn-lg { font-size: 1.4rem; }
 }
 
@@ -1685,4 +1685,174 @@ body.touch .mouse-only {
   #play-button { min-height: 46px; }
   #custom-song { min-height: 36px; font-size: 0.9rem; }
   .status:empty { display: none; }
+}
+
+/* ---------- song browsing: All / Liked / album tiles, and a heart on each row ---------- */
+
+.song-views {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 8px;
+  margin: 0 -2px;
+  padding: 2px 2px 4px;
+  overflow-x: auto;
+  touch-action: pan-x;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.song-views::-webkit-scrollbar { display: none; }
+
+.view-tile {
+  position: relative;
+  flex: 0 0 auto;
+  width: 84px;
+  height: 84px;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  background: rgba(8, 12, 20, 0.6);
+  transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms var(--ease-out);
+}
+
+.view-tile[aria-pressed="true"] {
+  border-color: #fff;
+  box-shadow: 0 0 18px rgba(46, 208, 255, 0.45);
+}
+
+.view-tile:active { transform: scale(0.96); }
+
+@media (hover: hover) {
+  .view-tile:hover { border-color: rgba(255, 255, 255, 0.45); }
+  .view-tile[aria-pressed="true"]:hover { border-color: #fff; }
+}
+
+.view-cover,
+.view-icon {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Dark fade under the caption so it reads over any cover. */
+.view-tile::after {
+  content: '';
+  position: absolute;
+  inset: 45% 0 0;
+  background: linear-gradient(transparent, rgba(4, 6, 12, 0.92));
+  pointer-events: none;
+}
+
+.view-label {
+  position: absolute;
+  z-index: 1;
+  left: 6px;
+  right: 6px;
+  bottom: 3px;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  line-height: 1;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.view-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 16px;
+  box-sizing: border-box;
+  font-family: var(--font-display);
+  font-style: italic;
+  text-transform: uppercase;
+}
+
+.view-icon-az {
+  gap: 2px;
+  font-size: 2rem;
+  background: linear-gradient(135deg, rgba(46, 208, 255, 0.35), rgba(46, 208, 255, 0.05));
+  color: var(--cyan);
+}
+
+.view-icon-az span + span { color: #fff; }
+
+.view-icon-heart {
+  background: linear-gradient(135deg, rgba(255, 79, 134, 0.38), rgba(255, 79, 134, 0.05));
+}
+
+.view-icon-heart svg {
+  width: 34px;
+  height: 34px;
+  fill: #ff4f86;
+}
+
+.view-icon-album {
+  font-size: 2.2rem;
+  background: linear-gradient(135deg, rgba(228, 59, 214, 0.45), rgba(61, 107, 255, 0.25));
+}
+
+.song-row {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.song-row .song-pick {
+  flex: 1;
+  min-width: 0;
+}
+
+.like-button {
+  flex: 0 0 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: rgba(255, 255, 255, 0.35);
+  transition: color 140ms ease, transform 160ms var(--ease-out);
+}
+
+.like-button svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.like-button[aria-pressed="true"] { color: #ff4f86; }
+.like-button[aria-pressed="true"] svg { fill: currentColor; }
+.like-button:active { transform: scale(0.85); }
+
+@media (hover: hover) {
+  .like-button:hover { color: #ff8fb1; }
+}
+
+/* Phones and short screens: smaller tiles so the list keeps its room. */
+@media (max-width: 700px) and (orientation: portrait), (max-height: 500px) {
+  .view-tile { width: 64px; height: 64px; }
+  .view-label { font-size: 0.85rem; }
+  .view-icon { padding-bottom: 12px; }
+  .view-icon-az { font-size: 1.5rem; }
+  .view-icon-heart svg { width: 26px; height: 26px; }
+  .view-icon-album { font-size: 1.7rem; }
+}
+
+/* Short landscape screens: slim chips (art on the left, name beside it) so the list keeps several rows. */
+@media (max-height: 500px) {
+  .view-tile { display: flex; align-items: center; gap: 8px; width: auto; max-width: 150px; height: 44px; padding-right: 10px; }
+  .view-tile::after { display: none; }
+  .view-cover, .view-icon { position: static; flex: 0 0 40px; width: 40px; height: 40px; padding: 0; }
+  .view-label { position: static; font-size: 1rem; padding-top: 2px; }
+  .view-icon-az { font-size: 1.2rem; }
+  .view-icon-heart svg { width: 20px; height: 20px; }
+  .view-icon-album { font-size: 1.2rem; }
 }

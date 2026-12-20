@@ -16,6 +16,11 @@
       <label for="zip">Beat Saber song zip</label>
       <input type="file" id="zip" accept=".zip" required>
 
+      <label for="album">Album (optional)</label>
+      <input type="text" id="album" maxlength="100" list="albums" aria-describedby="album-help">
+      <datalist id="albums"></datalist>
+      <p id="album-help" class="help">Songs with the same album are grouped together in the game.</p>
+
       <label for="name">Folder name</label>
       <input type="text" id="name" required maxlength="100"
         aria-describedby="name-help">

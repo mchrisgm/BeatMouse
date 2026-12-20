@@ -14,6 +14,7 @@ const default_options = {
   app_version: version,
   song_Name: 'Lone_Digger',
   song_Difficulty: '',
+  song_View: 'all', // 'all', 'liked' or 'album:<name>'
   song_Volume: {mode:'slider',value:20,min:0,max:100,},
   slice_Volume: {mode:'slider',value:10,min:0,max:100,},
   camera_Distance: {mode:'slider',value:50,min:0,max:100,},

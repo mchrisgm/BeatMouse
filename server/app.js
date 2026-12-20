@@ -8,7 +8,7 @@ const asyncHandler = require('express-async-handler');
 const mime = require('mime');
 const { createAuth } = require('./auth');
 const { validateRun } = require('./scores');
-const { isSafeName, isUploadableFile } = require('./names');
+const { isSafeSongPath, isUploadableFile } = require('./names');
 
 const limiter = (windowMinutes, limit) =>
   rateLimit({ windowMs: windowMinutes * 60 * 1000, limit, standardHeaders: 'draft-7', legacyHeaders: false });
@@ -18,7 +18,7 @@ function contentType(file) {
   return mime.getType(file) || 'application/octet-stream';
 }
 
-function createApp({ catalog, scores, dbx, oauth, jwtSecret, secureCookies = false, adminIds = [], log, fetchImpl = fetch }) {
+function createApp({ catalog, scores, likes, dbx, oauth, jwtSecret, secureCookies = false, adminIds = [], log, fetchImpl = fetch }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1); // Heroku and Replit sit behind one proxy; needed for per-IP rate limits
@@ -96,11 +96,23 @@ function createApp({ catalog, scores, dbx, oauth, jwtSecret, secureCookies = fal
     res.json(await scores.submit({ song: song.name, difficulty, user: req.user, score, hit, notes }));
   }));
 
+  app.get('/api/likes', limiter(1, 60), auth.requireUser, asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ likes: await likes.list(req.user.id) });
+  }));
+
+  app.put('/api/likes/:song', limiter(1, 120), auth.requireUser, express.json({ limit: '1kb' }), songsReady, asyncHandler(async (req, res) => {
+    if (typeof req.body.liked !== 'boolean') return res.status(400).json({ error: 'liked must be true or false' });
+    // Unliking a song that was since removed is fine; liking one needs it to exist.
+    if (req.body.liked && !catalog.getSong(req.params.song)) return res.status(400).json({ error: 'Unknown song' });
+    res.json({ likes: await likes.set(req.user.id, req.params.song, req.body.liked) });
+  }));
+
   app.put('/api/songs/:song/files/:file', limiter(10, 300), auth.requireAdmin,
     express.raw({ type: () => true, limit: '60mb' }),
     asyncHandler(async (req, res) => {
       const { song, file } = req.params;
-      if (!isSafeName(song)) return res.status(400).json({ error: 'Song name can use letters, numbers, spaces and _ . ( ) \' & , ! -' });
+      if (!isSafeSongPath(song)) return res.status(400).json({ error: 'Song name can use letters, numbers, spaces and _ . ( ) \' & , ! -, and one / to put it in an album' });
       if (!isUploadableFile(file)) return res.status(400).json({ error: `File type not allowed: ${file}` });
       if (!Buffer.isBuffer(req.body) || req.body.length === 0) return res.status(400).json({ error: 'Empty file' });
       await dbx.filesUpload({ path: catalog.filePath(song, file), contents: req.body, mode: { '.tag': 'overwrite' } });
