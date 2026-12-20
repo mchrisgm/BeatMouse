@@ -10,7 +10,7 @@ class Block {
     this.type = type;
     this.link = link;
 
-    this.size = 35;
+    this.size = 40;
 
     this.time = time;
 
@@ -108,9 +108,9 @@ class Block {
         v.x = v.x + width / 2;
         v.y = v.y + height / 2;
 
-        let edge = screenPosition(createVector(this.pos.x + this.size / 2,
-
-          this.pos.y + this.size / 2, this.pos.z));
+        // The hitbox is the cube grown by 18% (bombs: exactly the cube), measured on screen at the note's depth.
+        const half = (this.size / 2) * (this.type == 3 ? 1 : 1.18);
+        let edge = screenPosition(createVector(this.pos.x + half, this.pos.y + half, this.pos.z));
         edge.x = edge.x + width / 2;
         edge.y = edge.y + height / 2;
 
@@ -118,22 +118,15 @@ class Block {
         // 1080 px tall screen, so the same swing scores the same on a phone and a monitor.
         let h = createVector(100 * (blade.x - blade.px), 100 * (blade.y - blade.py)).mult((1000 / 60 / Math.max(deltaTime, 1)) * (1080 / height));
 
-        let hitboxOffsetB;
-        if (this.type == 3) {
-          hitboxOffsetB = 0;
-        } else {
-          hitboxOffsetB = 1.8 * hitboxOffset;
-        }
-
         let projectionSizeX = edge.x - v.x;
         let projectionSizeY = edge.y - v.y;
 
-        let rightX = v.x + projectionSizeX + hitboxOffsetB;
-        let leftX = v.x - projectionSizeX - hitboxOffsetB;
+        let rightX = v.x + projectionSizeX;
+        let leftX = v.x - projectionSizeX;
         let centerX = (leftX + rightX) / 2;
 
-        let upY = v.y + projectionSizeY + hitboxOffsetB;
-        let downY = v.y - projectionSizeY - hitboxOffsetB;
+        let upY = v.y + projectionSizeY;
+        let downY = v.y - projectionSizeY;
         let centerY = (downY + upY) / 2;
 
         // A fast swipe can jump over the box between two frames, so test the whole segment.
