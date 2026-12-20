@@ -16,6 +16,7 @@ const default_options = {
   song_Difficulty: '',
   song_Volume: {mode:'slider',value:20,min:0,max:100,},
   slice_Volume: {mode:'slider',value:10,min:0,max:100,},
+  camera_Distance: {mode:'slider',value:50,min:0,max:100,},
 }
 
 let options;
@@ -47,7 +48,7 @@ let layers = [55, 5, -45];
 // World units per second. Used to come from song length, which made short songs unplayably fast.
 const noteSpeed = 2000;
 // z where a note sits exactly on its beat (the beat line), and how far before and after it a cut counts.
-// The camera is at z=935, so the line sits close in front of the player.
+// The camera sits cameraDistance() behind it (script.js).
 const BEAT_Z = 600;
 const HIT_EARLY = 150;
 const HIT_LATE = 220;
