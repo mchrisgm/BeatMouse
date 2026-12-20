@@ -79,7 +79,6 @@ let beats;
 let obstacles;
 
 let bpm;
-let hitboxOffset = 20;
 let sp = false;
 let combo = 0;
 let score = 0;
