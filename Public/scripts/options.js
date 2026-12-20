@@ -10,6 +10,8 @@ function loadOptions() {
   } else {
     options = default_options;
   }
+  // Settings added after the player's options were saved start at their defaults.
+  for (const key in default_options) options[key] ??= default_options[key];
   saveOptions();
 }
 

@@ -4,16 +4,18 @@ let userInfo;
 
 p5.disableFriendlyErrors = true;
 
-// The camera sits where p5's old default put it for a 1080p window, so hit zones and note
-// distances are the same at every window size. Only the field of view changes with the screen.
-const DESIGN_EYE_Z = 540 / Math.tan(Math.PI / 6);
+// How far behind the beat line the camera sits, from the Camera distance setting (0 near, 100 far).
+// Near is the old close-up view; far is the view from before the beat line moved closer.
+function cameraDistance() {
+  return 335 + 3 * options.camera_Distance.value;
+}
 
-// 55 degrees tall on landscape screens. Narrow (portrait) screens widen it just enough that the
-// four lanes, plus room to dodge, still fit across at the distance where notes are cut.
+// 55 degrees tall on landscape screens. Narrow (portrait) screens widen it so the four lanes,
+// plus room to dodge, fit across 635 units away; the camera distance then sets how big they look.
 function fieldOfView() {
   const halfWidthNeeded = 230;
-  const cutDistance = DESIGN_EYE_Z - 300;
-  return Math.max(Math.PI * 55 / 180, 2 * Math.atan(halfWidthNeeded / (cutDistance * (width / height))));
+  const referenceDistance = 635;
+  return Math.max(Math.PI * 55 / 180, 2 * Math.atan(halfWidthNeeded / (referenceDistance * (width / height))));
 }
 
 function applyPerspective() {
@@ -22,7 +24,7 @@ function applyPerspective() {
 
 function resetCamera() {
   cam = createCamera();
-  cam.camera(0, 0, DESIGN_EYE_Z, 0, 0, 0, 0, 1, 0);
+  cam.camera(0, 0, BEAT_Z + cameraDistance(), 0, 0, 0, 0, 1, 0);
   applyPerspective();
   tiltRotation = 0;
 }

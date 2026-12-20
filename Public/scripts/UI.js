@@ -15,7 +15,7 @@ const formatScore = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 const displayName = (name) => name.replaceAll('_', ' ');
 
 function initUi() {
-  for (const [id, key] of [['song-volume', 'song_Volume'], ['slice-volume', 'slice_Volume']]) {
+  for (const [id, key] of [['song-volume', 'song_Volume'], ['slice-volume', 'slice_Volume'], ['camera-distance', 'camera_Distance']]) {
     const input = $(id);
     input.value = options[key].value;
     $(id + '-value').textContent = Math.round(options[key].value);
@@ -23,6 +23,7 @@ function initUi() {
       options[key].value = Number(input.value);
       $(id + '-value').textContent = input.value;
       if (key == 'song_Volume' && song_audio) song_audio.setVolume(options.song_Volume.value / 100);
+      if (key == 'camera_Distance') cam.setPosition(cam.eyeX, cam.eyeY, BEAT_Z + cameraDistance());
       saveOptions();
     });
   }
