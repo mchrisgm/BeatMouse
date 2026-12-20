@@ -28,6 +28,15 @@ function initUi() {
     });
   }
 
+  const stageSelect = $('stage-select');
+  for (const s of STAGES) stageSelect.add(new Option(s.name, s.id));
+  stageSelect.value = options.stage.value;
+  stageSelect.addEventListener('change', () => {
+    options.stage.value = stageSelect.value;
+    saveOptions();
+    setEnvironmentSettings();
+  });
+
   $('start-button').addEventListener('click', () => {
     unlockAudio();
     strt = true;

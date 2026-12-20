@@ -92,6 +92,7 @@ async function readSong(sng) {
   // The last difficulty played, else the easiest one, so Play is ready straight away.
   const saved = difficulties.find((d) => d.id == options["song_Difficulty"]) || difficulties[0];
   if (saved) await selectDifficulty(saved.id);
+  setEnvironmentSettings(); // the menu shows the song's stage
 
   loading = false;
   loaded = true;
@@ -107,6 +108,10 @@ async function selectDifficulty(id) {
     // v4 keeps its BPM changes in a separate AudioData file; a broken one just means one steady BPM.
     const audioData = songFiles.get(songInfo.audioDataFilename);
     mapData.audioData = audioData ? await audioData.text().then(JSON.parse).catch(() => null) : null;
+    // v4 keeps the light show in its own file too; without one the stage just pulses on the beat.
+    const rawDiff = (song_infoDat.difficultyBeatmaps || []).find((d) => d.characteristic == diff.characteristic && d.difficulty == diff.difficulty);
+    const lightshow = rawDiff && songFiles.get(rawDiff.lightshowDataFilename);
+    mapData.lightshow = lightshow ? await lightshow.text().then(JSON.parse).catch(() => null) : null;
   } catch (e) {
     console.error("Could not read this difficulty", e);
     songError = "This difficulty can't be read. Pick another one.";
