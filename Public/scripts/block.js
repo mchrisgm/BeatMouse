@@ -29,7 +29,7 @@ class Block {
       this.cutDirection = 8;
     }
 
-    this.rgb = this.color.levels.slice(0, 3);
+    this.rgb = this.type == 3 ? this.color.levels.slice(0, 3) : vivid(this.color.levels.slice(0, 3));
 
     this.pos = createVector(laneX(x), laneY(y), BEAT_Z - this.time * noteSpeed);
     
@@ -89,7 +89,9 @@ class Block {
       drawMesh(mark, scaled(mixColor(this.rgb, [255, 255, 255], 0.6), 0.5), { emissive: 1, fog: 0.7 });
       pop();
       blendMode(BLEND);
-      translate(0, 0, 0.01);
+      translate(0, 0, 0.005);
+      drawMesh(this.cutDirection == 8 ? dotOutlineMesh : arrowOutlineMesh, [0, 0, 0], { emissive: 1, fog: 0.7 });
+      translate(0, 0, 0.005);
       drawMesh(mark, [255, 255, 255], { emissive: 1, fog: 0.7 });
     }
     pop();

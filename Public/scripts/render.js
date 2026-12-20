@@ -104,31 +104,46 @@ void main() {
 
 let fogColor = [0.03, 0.025, 0.07]; // tinted by the song's colours each frame
 let sceneShader;
-let cubeMesh, arrowMesh, dotMesh, halfCubeMesh;
+let cubeMesh, arrowMesh, arrowOutlineMesh, dotMesh, dotOutlineMesh, halfCubeMesh;
 
 function initRenderer() {
   sceneShader = createShader(SCENE_VERT, SCENE_FRAG);
   cubeMesh = roundedBox(1, 0.22, 3, 'cube');
   halfCubeMesh = roundedBox(1, 0.22, 3, 'half', [0.5, 1, 1]);
-  arrowMesh = buildGeometry(() => {
+  // A wide, flat wedge for an "up" cut: a bar near the bottom edge with a short point aiming
+  // up (-y). Block rotates it to the cut direction, so it always sits on the side you swing from.
+  const wedge = [[-0.7, 0.62], [0.7, 0.62], [0.7, 0.5], [0, 0.18], [-0.7, 0.5]];
+  arrowMesh = polygonMesh(wedge);
+  // The same wedge grown by a thin rim, drawn black behind the arrow so it reads on pale cubes.
+  arrowOutlineMesh = polygonMesh(growPolygon(wedge, 0.07));
+  const circle = (r) => Array.from({ length: 20 }, (_, i) => [Math.cos(i / 20 * TWO_PI) * r, Math.sin(i / 20 * TWO_PI) * r]);
+  dotMesh = polygonMesh(circle(0.3));
+  dotOutlineMesh = polygonMesh(circle(0.37));
+}
+
+// A flat mesh facing +z from a convex polygon's points (in order), as a triangle fan.
+function polygonMesh(points) {
+  return buildGeometry(() => {
     beginShape(TRIANGLES);
     normal(0, 0, 1);
-    // A wide, flat wedge for an "up" cut: a bar near the bottom edge with a short point aiming
-    // up (-y). Block rotates it to the cut direction, so it always sits on the side you swing from.
-    vertex(-0.7, 0.62, 0); vertex(0.7, 0.62, 0); vertex(0.7, 0.5, 0);
-    vertex(-0.7, 0.62, 0); vertex(0.7, 0.5, 0); vertex(-0.7, 0.5, 0);
-    vertex(-0.7, 0.5, 0); vertex(0.7, 0.5, 0); vertex(0, 0.18, 0);
-    endShape();
-  });
-  dotMesh = buildGeometry(() => {
-    beginShape(TRIANGLES);
-    normal(0, 0, 1);
-    const n = 20;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * TWO_PI, b = ((i + 1) / n) * TWO_PI;
-      vertex(0, 0, 0); vertex(Math.cos(a) * 0.3, Math.sin(a) * 0.3, 0); vertex(Math.cos(b) * 0.3, Math.sin(b) * 0.3, 0);
+    for (let i = 1; i < points.length - 1; i++) {
+      for (const [x, y] of [points[0], points[i], points[i + 1]]) vertex(x, y, 0);
     }
     endShape();
+  });
+}
+
+// A convex polygon pushed out by d on every side (mitred corners).
+function growPolygon(points, d) {
+  const n = points.length;
+  let area = 0;
+  for (let i = 0; i < n; i++) { const [a, b] = [points[i], points[(i + 1) % n]]; area += a[0] * b[1] - b[0] * a[1]; }
+  const s = area > 0 ? 1 : -1; // outward normal side depends on winding
+  const normalOf = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); return [s * dy / l, -s * dx / l]; };
+  return points.map((p, i) => {
+    const n1 = normalOf(points[(i + n - 1) % n], p), n2 = normalOf(p, points[(i + 1) % n]);
+    const m = [n1[0] + n2[0], n1[1] + n2[1]], k = d / (1 + n1[0] * n2[0] + n1[1] * n2[1]);
+    return [p[0] + m[0] * k, p[1] + m[1] * k];
   });
 }
 
@@ -217,6 +232,16 @@ const beatPulse = (beat) => Math.exp(-(beat - Math.floor(beat)) * 5);
 
 function scaled(rgb, k) {
   return [Math.min(255, rgb[0] * k), Math.min(255, rgb[1] * k), Math.min(255, rgb[2] * k)];
+}
+
+// A tinted colour pushed to full, candy-like saturation and brightness, so pale map or stage
+// colours still read as clearly coloured notes. Greys (and white or black) are left alone.
+function vivid(rgb) {
+  const max = Math.max(...rgb), min = Math.min(...rgb);
+  if (max == 0 || (max - min) / max < 0.12) return rgb;
+  const v = Math.max(max, 230), sat = Math.max((max - min) / max, 0.85);
+  // Keep the hue: scale each channel's place between min and max onto the new range.
+  return rgb.map((c) => v * (1 - sat * (max - c) / (max - min)));
 }
 
 function mixColor(a, b, t) {
