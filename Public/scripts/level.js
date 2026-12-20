@@ -27,10 +27,8 @@ function generateNotes() {
   const diff = difficulties.find((d) => d.id == selected_difficulty);
   const seconds = mapTimer(bpm, mapData.bpmEvents, mapData.audioData);
 
-  // The map's own note speed (NJS, metres per second; a lane is 0.6 m) and how far ahead notes appear.
-  const jump = halfJump(bpm, diff.njs, diff.offset);
+  // The map's own note speed (NJS, metres per second; a lane is 0.6 m).
   noteSpeed = diff.njs * UNITS_PER_METRE;
-  noteAhead = Math.max(jump.metres * UNITS_PER_METRE, 600);
   HIT_EARLY = HIT_EARLY_SECONDS * noteSpeed;
   HIT_LATE = HIT_LATE_SECONDS * noteSpeed;
 
