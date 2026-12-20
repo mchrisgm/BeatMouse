@@ -49,9 +49,10 @@ let mapData;
 
 // World units per metre: a lane is 0.6 m and 60 units wide.
 const UNITS_PER_METRE = 100;
-// World units per second, from the map's NJS, and how far before the beat line notes appear (level.js generateNotes).
+// World units per second, from the map's NJS (level.js generateNotes).
 let noteSpeed = 2000;
-let noteAhead = 3600;
+// How far before the beat line notes appear: far down the track, where walls appear too (obstacle.js isVisible).
+const noteAhead = 3600;
 // z where a note sits exactly on its beat (the beat line), and how far before and after it a cut counts.
 // The camera sits cameraDistance() behind it (script.js). The window is set in seconds, so it is the same at any note speed.
 const BEAT_Z = 600;

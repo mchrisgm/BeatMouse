@@ -170,16 +170,6 @@ function readRegions(audioData) {
     .map((r) => ({ sb: r.sb, s0: r.si / freq, spb: (r.ei - r.si) / freq / (r.eb - r.sb) }));
 }
 
-// How long before its beat a note appears, and how far away it is then (half the jump distance), from
-// NJS (metres per second) and the start beat offset. The same rule the game uses, as described on the wiki.
-function halfJump(bpm, njs, offset) {
-  const beat = 60 / bpm;
-  let hjd = 4;
-  while (njs * beat * hjd > 17.999) hjd /= 2;
-  hjd = Math.max(hjd + offset, 0.25);
-  return { seconds: hjd * beat, metres: njs * hjd * beat };
-}
-
 // Mapping Extensions writes off-grid positions as 1000+ (or -1000-) thousandths of a lane.
 function gridPos(v) {
   if (v >= 1000) return v / 1000 - 1;
@@ -188,5 +178,5 @@ function gridPos(v) {
 }
 
 if (typeof module != 'undefined') {
-  module.exports = { readInfo, readBeatmap, mapTimer, halfJump, gridPos, difficultyId, PLAYABLE_CHARACTERISTICS };
+  module.exports = { readInfo, readBeatmap, mapTimer, gridPos, difficultyId, PLAYABLE_CHARACTERISTICS };
 }

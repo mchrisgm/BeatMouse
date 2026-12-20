@@ -1,7 +1,7 @@
 // Map files of every version should read into the same shape (Public/scripts/mapformat.js).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { readInfo, readBeatmap, mapTimer, halfJump, gridPos } = require('../Public/scripts/mapformat.js');
+const { readInfo, readBeatmap, mapTimer, gridPos } = require('../Public/scripts/mapformat.js');
 
 test('reads a v2 Info.dat, keeping only OneSaber difficulties', () => {
   const info = readInfo({
@@ -105,13 +105,6 @@ test('v4 AudioData regions set the timing', () => {
   assert.equal(t(4), 2);
   assert.equal(t(8), 4);
   assert.equal(t(12), 8);
-});
-
-test('half jump matches the wiki example', () => {
-  // 120 BPM, NJS 16: base half jump 2 beats; offset -0.5 gives 1.5 beats = 0.75 s and 12 m.
-  const j = halfJump(120, 16, -0.5);
-  assert.equal(j.seconds, 0.75);
-  assert.equal(j.metres, 12);
 });
 
 test('off-grid Mapping Extensions positions', () => {
