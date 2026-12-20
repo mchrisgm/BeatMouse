@@ -3,8 +3,8 @@
 // Field names follow https://bsmg.wiki/mapping/map-format.html. Times stay in beats; mapTimer() turns them into seconds.
 // Plain functions with no browser globals, so the server and the tests load this file too.
 
-// Characteristics a single blade can play, best fit first. 360/90 Degree need rotating lanes; Lightshow has no notes.
-const PLAYABLE_CHARACTERISTICS = ['OneSaber', 'Standard', 'NoArrows'];
+// Only one-saber maps are played: they are made for a single blade.
+const PLAYABLE_CHARACTERISTICS = ['OneSaber'];
 const DIFFICULTY_RANK = { Easy: 1, Normal: 3, Hard: 5, Expert: 7, ExpertPlus: 9 };
 // What the game uses when a map leaves NJS at 0.
 const DEFAULT_NJS = { Easy: 10, Normal: 10, Hard: 10, Expert: 12, ExpertPlus: 16 };
@@ -48,7 +48,6 @@ function readInfo(dat) {
   if (!(info.bpm > 0)) info.bpm = 120;
 
   const playable = raw.filter((d) => PLAYABLE_CHARACTERISTICS.includes(d.characteristic) && d.file);
-  const characteristics = new Set(playable.map((d) => d.characteristic));
   info.difficulties = playable
     .map((d) => {
       const njs = num(d.njs) > 0 ? d.njs : DEFAULT_NJS[d.difficulty] || 10;
@@ -57,8 +56,7 @@ function readInfo(dat) {
         id: difficultyId(d.characteristic, d.difficulty),
         characteristic: d.characteristic,
         difficulty: d.difficulty,
-        // Only name the characteristic when the song has more than one, e.g. "Expert · One Saber".
-        label: characteristics.size > 1 ? `${label} · ${d.characteristic.replace(/([a-z])([A-Z])/g, '$1 $2')}` : label,
+        label,
         file: d.file,
         njs,
         offset: num(d.offset),

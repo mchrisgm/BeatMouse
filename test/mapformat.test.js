@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { readInfo, readBeatmap, mapTimer, halfJump, gridPos } = require('../Public/scripts/mapformat.js');
 
-test('reads a v2 Info.dat, keeping playable characteristics in order', () => {
+test('reads a v2 Info.dat, keeping only OneSaber difficulties', () => {
   const info = readInfo({
     _version: '2.1.0', _songName: 'Song', _songAuthorName: 'Artist', _levelAuthorName: 'Me', _beatsPerMinute: 128,
     _songFilename: 'song.egg', _coverImageFilename: 'cover.jpg',
@@ -13,16 +13,19 @@ test('reads a v2 Info.dat, keeping playable characteristics in order', () => {
         { _difficulty: 'Easy', _beatmapFilename: 'E.dat', _noteJumpMovementSpeed: 0, _customData: { _difficultyLabel: 'Chill' } },
       ] },
       { _beatmapCharacteristicName: '360Degree', _difficultyBeatmaps: [{ _difficulty: 'Hard', _beatmapFilename: '360.dat' }] },
-      { _beatmapCharacteristicName: 'OneSaber', _difficultyBeatmaps: [{ _difficulty: 'Expert', _beatmapFilename: 'OS.dat' }] },
+      { _beatmapCharacteristicName: 'OneSaber', _difficultyBeatmaps: [
+        { _difficulty: 'ExpertPlus', _beatmapFilename: 'OSEP.dat', _noteJumpMovementSpeed: 18, _noteJumpStartBeatOffset: 0.5 },
+        { _difficulty: 'Easy', _beatmapFilename: 'OSE.dat', _noteJumpMovementSpeed: 0, _customData: { _difficultyLabel: 'Chill' } },
+      ] },
     ],
   });
   assert.equal(info.title, 'Song');
   assert.equal(info.bpm, 128);
-  assert.deepEqual(info.difficulties.map((d) => d.id), ['Expert', 'Standard Easy', 'Standard ExpertPlus']);
-  assert.deepEqual(info.difficulties.map((d) => d.label), ['Expert · One Saber', 'Chill · Standard', 'Expert+ · Standard']);
-  assert.equal(info.difficulties[1].njs, 10, 'NJS 0 falls back to the default');
-  assert.equal(info.difficulties[2].njs, 18);
-  assert.equal(info.difficulties[2].offset, 0.5);
+  assert.deepEqual(info.difficulties.map((d) => d.id), ['Easy', 'ExpertPlus'], 'sorted by rank');
+  assert.deepEqual(info.difficulties.map((d) => d.label), ['Chill', 'Expert+']);
+  assert.equal(info.difficulties[0].njs, 10, 'NJS 0 falls back to the default');
+  assert.equal(info.difficulties[1].njs, 18);
+  assert.equal(info.difficulties[1].offset, 0.5);
 });
 
 test('reads a v4 Info.dat', () => {
@@ -31,7 +34,7 @@ test('reads a v4 Info.dat', () => {
     song: { title: 'New', author: 'Band' },
     audio: { songFilename: 'song.ogg', bpm: 150, audioDataFilename: 'BPMInfo.dat' },
     coverImageFilename: 'cover.png',
-    difficultyBeatmaps: [{ characteristic: 'Standard', difficulty: 'Hard', beatmapAuthors: { mappers: ['A', 'B'] },
+    difficultyBeatmaps: [{ characteristic: 'Standard', difficulty: 'Easy', beatmapDataFilename: 'Std.dat' }, { characteristic: 'OneSaber', difficulty: 'Hard', beatmapAuthors: { mappers: ['A', 'B'] },
       noteJumpMovementSpeed: 14, noteJumpStartBeatOffset: -0.25, beatmapDataFilename: 'Hard.dat' }],
   });
   assert.equal(info.title, 'New');
@@ -40,7 +43,7 @@ test('reads a v4 Info.dat', () => {
   assert.equal(info.bpm, 150);
   assert.equal(info.songFilename, 'song.ogg');
   assert.equal(info.audioDataFilename, 'BPMInfo.dat');
-  assert.deepEqual(info.difficulties.map((d) => [d.id, d.label, d.file, d.njs, d.offset]), [['Standard Hard', 'Hard', 'Hard.dat', 14, -0.25]]);
+  assert.deepEqual(info.difficulties.map((d) => [d.id, d.label, d.file, d.njs, d.offset]), [['Hard', 'Hard', 'Hard.dat', 14, -0.25]]);
 });
 
 test('v2, v3 and v4 beatmaps read the same', () => {

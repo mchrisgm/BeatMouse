@@ -32,7 +32,7 @@ Login, leaderboards and uploads are switched off until all four Discord/JWT vari
 
 ## Songs
 
-Each folder directly under the songs folder is one song, in Beat Saber format: an `Info.dat`, one `.dat` file per difficulty (map versions v2, v3 and v4; `OneSaber`, `Standard` and `NoArrows` difficulties are played, OneSaber listed first), a cover image and one `.ogg`/`.egg` audio file. Folders whose name starts with `_` are ignored.
+Each folder directly under the songs folder is one song, in Beat Saber format: an `Info.dat`, one `.dat` file per difficulty (map versions v2, v3 and v4; only `OneSaber` difficulties are played), a cover image and one `.ogg`/`.egg` audio file. Folders whose name starts with `_` are ignored.
 
 The server reads the song list and each `Info.dat` on startup and every few minutes after that. The client downloads a song's files when it is selected, and the browser caches each file version, so replaying a song loads instantly.
 

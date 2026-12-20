@@ -864,7 +864,8 @@ input[type="range"]::-moz-range-thumb {
   }
 
   .panel-songs {
-    grid-template-columns: 1fr;
+    /* minmax(0, ...) so the scrolling difficulty row can't stretch the column past the screen edge. */
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto;
     gap: 12px;
   }
@@ -1655,7 +1656,7 @@ body.touch .mouse-only {
   #song-artist { margin-top: 2px; font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .stats { display: flex; flex-wrap: wrap; gap: 0 12px; min-width: 0; margin: 2px 0 0 !important; font-size: 0.95rem; color: var(--muted); }
   .stat-row { flex-direction: row-reverse; justify-content: flex-end; gap: 4px; }
-  .difficulties { flex-wrap: nowrap; overflow-x: auto; gap: 4px; touch-action: pan-x; scrollbar-width: none; }
+  .difficulties { flex-wrap: nowrap; overflow-x: auto; width: 100%; margin: 0; gap: 4px; touch-action: pan-x; scrollbar-width: none; }
   .difficulties button { flex: 0 0 auto; min-height: 40px; font-size: 1.15rem; }
   #play-button { min-height: 46px; }
   #custom-song { min-height: 36px; font-size: 0.9rem; }
