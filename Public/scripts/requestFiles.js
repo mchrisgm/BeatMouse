@@ -83,39 +83,38 @@ async function readSong(sng) {
   if (!infoName) throw new Error("The song has no Info.dat");
   song_infoDat = JSON.parse(await songFiles.get(infoName).text());
 
-  difficulties = [];
+  songInfo = readInfo(song_infoDat);
+  difficulties = songInfo.difficulties;
   beatmap = null;
+  mapData = null;
   selected_difficulty = null;
-  for (const mapset of song_infoDat["_difficultyBeatmapSets"] || []) {
-    if (mapset["_beatmapCharacteristicName"] != "OneSaber") continue;
-    for (const diff of mapset["_difficultyBeatmaps"]) {
-      difficulties.push({ name: diff["_difficulty"], file: diff["_beatmapFilename"] });
-    }
-  }
-
-  bpm = song_infoDat["_beatsPerMinute"];
+  bpm = songInfo.bpm;
   // The last difficulty played, else the easiest one, so Play is ready straight away.
-  const saved = difficulties.find((d) => d.name == options["song_Difficulty"]) || difficulties[0];
-  if (saved) await selectDifficulty(saved.name);
+  const saved = difficulties.find((d) => d.id == options["song_Difficulty"]) || difficulties[0];
+  if (saved) await selectDifficulty(saved.id);
 
   loading = false;
   loaded = true;
   renderSongInfo();
 }
 
-async function selectDifficulty(name) {
-  const diff = difficulties.find((d) => d.name == name);
+async function selectDifficulty(id) {
+  const diff = difficulties.find((d) => d.id == id);
   if (!diff) return;
   try {
     beatmap = JSON.parse(await songFiles.get(diff.file).text());
+    mapData = readBeatmap(beatmap);
+    // v4 keeps its BPM changes in a separate AudioData file; a broken one just means one steady BPM.
+    const audioData = songFiles.get(songInfo.audioDataFilename);
+    mapData.audioData = audioData ? await audioData.text().then(JSON.parse).catch(() => null) : null;
   } catch (e) {
     console.error("Could not read this difficulty", e);
     songError = "This difficulty can't be read. Pick another one.";
     return;
   }
   songError = "";
-  selected_difficulty = name;
-  options["song_Difficulty"] = name;
+  selected_difficulty = id;
+  options["song_Difficulty"] = id;
   saveOptions();
   renderDifficulties();
 }
@@ -126,7 +125,7 @@ const decodedSongs = new WeakMap();
 async function loadAudio(sng) {
   downloadingSong = true;
   try {
-    const name = song_infoDat["_songFilename"];
+    const name = songInfo.songFilename;
     if (!songFiles.has(name)) songFiles.set(name, await getAudio(sng, name));
     const blob = songFiles.get(name);
     if (!decodedSongs.has(blob)) decodedSongs.set(blob, await decodeAudio(blob));

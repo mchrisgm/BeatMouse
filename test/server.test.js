@@ -110,7 +110,8 @@ test('lists songs with metadata, across pages, without the data folder', async (
   const lone = songs.find((s) => s.name === 'Lone_Digger');
   assert.equal(lone.filenames.length, 4);
   assert.equal(lone.meta.title, 'Lone Digger');
-  assert.deepEqual(lone.meta.difficulties, ['Expert']);
+  // OneSaber keeps its bare name (older leaderboards); other characteristics are prefixed.
+  assert.deepEqual(lone.meta.difficulties, ['Expert', 'Standard Easy']);
   assert.equal(songs.find((s) => s.name === 'Other').meta, null);
 });
 

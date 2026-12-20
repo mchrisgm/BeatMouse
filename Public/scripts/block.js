@@ -1,14 +1,21 @@
+// Screen headings (y points down) of each cut direction: 0 up, 1 down, 2 left, 3 right, 4 up-left, 5 up-right,
+// 6 down-left, 7 down-right. 8 (dot) has none.
+const CUT_HEADINGS = [-Math.PI / 2, Math.PI / 2, Math.PI, 0, -3 * Math.PI / 4, -Math.PI / 4, 3 * Math.PI / 4, Math.PI / 4];
+
 class Block {
 
-  constructor(time, lineIndex, lineLayer, type, cutDirection) {
+  // time is in seconds; x and y are lanes and rows (fractions allowed); angle is the map's extra
+  // counter-clockwise turn in degrees; a link is one piece of a chain after its head.
+  constructor(time, x, y, type, cutDirection, angle = 0, link = false) {
     this.type = type;
+    this.link = link;
 
     this.size = 35;
 
     this.time = time;
 
-    this.lineIndex = lineIndex;
-    this.lineLayer = lineLayer;
+    this.lineIndex = x;
+    this.lineLayer = y;
     this.cutDirection = cutDirection;
 
     let c = levelScheme;
@@ -21,15 +28,10 @@ class Block {
       this.color = color(20, 20, 20);
       this.cutDirection = 8;
     }
-    this.rotation = 0;
 
     this.rgb = this.color.levels.slice(0, 3);
 
-    this.pos = createVector(
-      indexs[this.lineIndex], 
-      layers[this.lineLayer], 
-      BEAT_Z - (this.time * 60 / bpm) * noteSpeed
-    );
+    this.pos = createVector(laneX(x), laneY(y), BEAT_Z - this.time * noteSpeed);
     
     this.z0 = this.pos.z;
 
@@ -37,36 +39,11 @@ class Block {
     this.missed = false;
     this.score = 0;
 
-    switch (this.cutDirection) {
-      case 0:
-        this.rotation = 0;
-        break;
-      case 1:
-        this.rotation = PI;
-        break;
-      case 2:
-        this.rotation = PI + PI / 2;
-        break;
-      case 3:
-        this.rotation = PI / 2;
-        break;
-      case 4:
-        this.rotation = 2 * PI - PI / 4
-        break;
-      case 5:
-        this.rotation = PI / 4;
-        break;
-      case 6:
-        this.rotation = PI + PI / 4;
-        break;
-      case 7:
-        this.rotation = PI - PI / 4;
-        break;
-      default:
-        this.rotation = 0;
-        break;
-    }
-
+    // Counter-clockwise on screen is a smaller heading, since y points down.
+    const turn = (angle || 0) * Math.PI / 180;
+    this.heading = this.cutDirection in CUT_HEADINGS ? CUT_HEADINGS[this.cutDirection] - turn : null;
+    // The arrow mesh points up at rotation 0, and rotateZ turns it clockwise on screen.
+    this.rotation = this.heading == null ? 0 : this.heading + Math.PI / 2;
   }
 
   // t is seconds into the song, so notes stay locked to the music whatever the frame rate.
@@ -80,9 +57,8 @@ class Block {
 
   display() {
     if (this.hit) { return; }
-    const near = cam.centerZ - this.pos.z; // negative once the note has passed the camera's centre
-    // Notes grow in from nothing far down the track instead of popping into view.
-    const grow = Math.min(1, Math.max(0, (2900 - near) / 500));
+    // Notes grow in from nothing where they appear (the map's jump distance) instead of popping into view.
+    const grow = Math.min(1, Math.max(0, (noteAhead - (BEAT_Z - this.pos.z)) / Math.min(500, noteAhead * 0.3)));
     // Past the beat line notes fade out before they reach the camera, instead of filling the screen.
     const fade = Math.min(1, Math.max(0, (BEAT_Z + HIT_LATE + 40 - this.pos.z) / 80));
     if (fade <= 0) return;
@@ -101,7 +77,8 @@ class Block {
       drawMesh(cubeMesh, [255, 40, 60], { emissive: 1, alpha: 0.9 });
     } else {
       rotateZ(this.rotation);
-      scale(s);
+      // Chain links are flat slivers.
+      if (this.link) scale(s, s * 0.4, s); else scale(s);
       drawMesh(cubeMesh, this.rgb, { rim: 1.8, emissive: 0.18, gloss: 1 });
       // The arrow (or dot) is pure white and unlit, slightly in front of the face, with a soft glow behind it.
       const mark = this.cutDirection == 8 ? dotMesh : arrowMesh;
@@ -231,79 +208,9 @@ class Block {
 
         if (mx > leftX && mx < rightX) {
           if (my > downY && my < upY) {
-            if (this.cutDirection == 0) {
-              if (h.heading() > -PI / 2 - PI / 4 && h.heading() < -PI / 4) {
-                this.hit = true;
-                let s = map(h.mag(), minSOffset, maxSOffset, 0, 100);
-                if (s > 100) { s = 100; }
-                this.score = s + slicePoint(this.cutDirection);
-                playSlice();
-              }
-            }
-            else if (this.cutDirection == 1) {
-              if (h.heading() > PI / 4 && h.heading() < PI / 2 + PI / 4) {
-                this.hit = true;
-                let s = map(h.mag(), minSOffset, maxSOffset, 0, 100);
-                if (s > 100) { s = 100; }
-                this.score = s + slicePoint(this.cutDirection);
-                playSlice();
-              }
-            }
-            else if (this.cutDirection == 2) {
-              if (h.heading() > PI / 2 + PI / 4 && h.heading() < PI || h.heading() > -PI && h.heading() < -PI - PI / 4) {
-                this.hit = true;
-                let s = map(h.mag(), minSOffset, maxSOffset, 0, 100);
-                if (s > 100) { s = 100; }
-                this.score = s + slicePoint(this.cutDirection);
-                playSlice();
-              }
-            }
-            else if (this.cutDirection == 3) {
-              if (h.heading() > -PI / 4 && h.heading() < PI / 4) {
-                this.hit = true;
-                let s = map(h.mag(), minSOffset, maxSOffset, 0, 100);
-                if (s > 100) { s = 100; }
-                this.score = s + slicePoint(this.cutDirection);
-                playSlice();
-              }
-            }
-            else if (this.cutDirection == 4) {
-              if (h.heading() > -PI && h.heading() < -PI / 2) {
-                this.hit = true;
-                let s = map(h.mag(), minSOffset, maxSOffset, 0, 100);
-                if (s > 100) { s = 100; }
-                this.score = s + slicePoint(this.cutDirection);
-                playSlice();
-              }
-            }
-            else if (this.cutDirection == 5) {
-              if (h.heading() > -PI / 2 && h.heading() < 0) {
-                this.hit = true;
-                let s = map(h.mag(), minSOffset, maxSOffset, 0, 100);
-                if (s > 100) { s = 100; }
-                this.score = s + slicePoint(this.cutDirection);
-                playSlice();
-              }
-            }
-            else if (this.cutDirection == 6) {
-              if (h.heading() > PI / 2 && h.heading() < PI) {
-                this.hit = true;
-                let s = map(h.mag(), minSOffset, maxSOffset, 0, 100);
-                if (s > 100) { s = 100; }
-                this.score = s + slicePoint(this.cutDirection);
-                playSlice();
-              }
-            }
-            else if (this.cutDirection == 7) {
-              if (h.heading() > 0 && h.heading() < PI / 2) {
-                this.hit = true;
-                let s = map(h.mag(), minSOffset, maxSOffset, 0, 100);
-                if (s > 100) { s = 100; }
-                this.score = s + slicePoint(this.cutDirection);
-                playSlice();
-              }
-            }
-            else if (this.cutDirection == 8) {
+            // A cut counts within 45 degrees either side of the arrow (any way for dots, bombs and chain links).
+            const off = this.heading == null ? 0 : Math.abs(((h.heading() - this.heading) % TWO_PI + 3 * PI) % TWO_PI - PI);
+            if (off < PI / 4) {
               this.hit = true;
               let s = map(h.mag(), minSOffset, maxSOffset, 0, 100);
               if (s > 100) { s = 100; }
@@ -317,6 +224,7 @@ class Block {
           if (this.score > 130) {
             this.score = 130;
           }
+          if (this.link) this.score = 20; // links score a flat amount, as in the original game
           this.score = Math.floor(this.score);
 
           const [r, g, b] = this.color.levels;

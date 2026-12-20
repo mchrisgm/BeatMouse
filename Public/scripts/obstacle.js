@@ -1,64 +1,42 @@
 class Obstacle {
-  constructor(time, lineIndex, type, duration, width) {
+  // time and duration in seconds; x, y, w, h in lanes and rows (row 0 at the bottom), as the map gives them.
+  constructor(time, duration, x, y, w, h) {
     this.time = time;
-    this.lineIndex = lineIndex;
-    this.type = type;
-    this.duration = duration;
-    this.width = width;
-    this.size = 50;
-
+    if (w < 0) { x += w; w = -w; } // a negative width spreads to the left
+    // display() draws size * width wide, so size is 1 and width is in world units.
+    this.size = 1;
+    this.width = Math.max(0, 60 * w - 10);
 
     let c = levelScheme;
     this.color = color(c['W'][0], c['W'][1], c['W'][2]);
 
-    this.crh = 10;
-    this.h = 100;
-    if (this.type == 1) {
-      this.crh = -20;
-      this.h = 50;
-    } else {
-      this.crh = 6;
-      this.h = 160;
-    }
+    // Rows are 50 tall; a full-height wall is 5 rows, so cap its top just above the top row to keep the view clear.
+    const bottom = laneY(y) + 25;
+    const top = Math.max(laneY(y + h) + 25, -95);
+    this.h = Math.max(0, bottom - top);
 
-    this.pos = createVector(
-      0,
-      this.crh,
-      -(this.time * 60 / bpm) * noteSpeed
-    );
-
-
-    switch(this.width){
-      case 1:
-      this.pos.x = indexs[this.lineIndex];
-      break;
-      case 2:
-      this.pos.x = (indexs[this.lineIndex]+indexs[this.lineIndex+1])/2;
-      this.width == 2.5;
-      break;
-      case 3:
-      this.pos.x = indexs[this.lineIndex+1];
-      this.width = 3.5;
-      break;
-      case 4:
-      this.pos.x = (indexs[1]+indexs[2])/2;
-      this.width = 4.5;
-      break;
-      default:
-      this.pos.x = indexs[this.lineIndex];
-      this.width = 1;
-      break;
-
-    }
-    
-    this.pos.z += BEAT_Z;
+    this.pos = createVector(laneX(x + (w - 1) / 2), (bottom + top) / 2, BEAT_Z - time * noteSpeed);
     this.z0 = this.pos.z;
-    this.length = (this.duration * 60 / bpm) * noteSpeed;
-
+    this.length = duration * noteSpeed;
+    this.bladeInside = false;
   }
 
   move(t) {
     this.pos.z = this.z0 + t * noteSpeed;
+  }
+
+  // True on the frame the blade moves into the wall while the wall is passing the beat line.
+  bladeEntered() {
+    let inside = false;
+    if (this.pos.z >= BEAT_Z && this.pos.z - this.length <= BEAT_Z) {
+      const a = screenPosition(createVector(this.pos.x - this.width / 2, this.pos.y - this.h / 2, BEAT_Z));
+      const b = screenPosition(createVector(this.pos.x + this.width / 2, this.pos.y + this.h / 2, BEAT_Z));
+      const x = blade.x - width / 2, y = blade.y - height / 2;
+      inside = x > Math.min(a.x, b.x) && x < Math.max(a.x, b.x) && y > Math.min(a.y, b.y) && y < Math.max(a.y, b.y);
+    }
+    const entered = inside && !this.bladeInside;
+    this.bladeInside = inside;
+    return entered;
   }
 
   // Same view window as notes; the wall spans pos.z - length to pos.z.

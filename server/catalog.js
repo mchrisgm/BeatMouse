@@ -1,3 +1,5 @@
+const { readInfo } = require('../Public/scripts/mapformat.js');
+
 const TEMP_LINK_TTL_MS = 3 * 60 * 60 * 1000; // Dropbox temporary links last 4 hours
 
 // Songs are the folders directly under `root` in Dropbox. Folders starting with "_" hold app data.
@@ -24,19 +26,15 @@ function createCatalog({ dbx, root = '', log }) {
     try {
       const res = await dbx.filesDownload({ path: info.path });
       const dat = JSON.parse(Buffer.from(res.result.fileBinary).toString('utf8'));
-      const difficulties = [];
-      for (const set of dat._difficultyBeatmapSets || []) {
-        if (set._beatmapCharacteristicName !== 'OneSaber') continue;
-        for (const d of set._difficultyBeatmaps || []) difficulties.push(d._difficulty);
-      }
+      const parsed = readInfo(dat);
       return {
-        title: dat._songName,
-        artist: dat._songAuthorName,
-        mapper: dat._levelAuthorName,
-        bpm: dat._beatsPerMinute,
-        cover: dat._coverImageFilename,
-        audio: dat._songFilename,
-        difficulties,
+        title: parsed.title,
+        artist: parsed.artist,
+        mapper: parsed.mapper,
+        bpm: parsed.bpm,
+        cover: parsed.coverFilename,
+        audio: parsed.songFilename,
+        difficulties: parsed.difficulties.map((d) => d.id),
       };
     } catch (err) {
       log.warn('could not read song info', { song: song.name, error: err.message });
