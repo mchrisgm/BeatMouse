@@ -71,6 +71,9 @@ function setup() {
   // Phones report 3x; drawing that many pixels in WebGL costs more frames than it is worth.
   pixelDensity(Math.min(window.devicePixelRatio || 1, matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
   canvas = createCanvas(innerWidth, innerHeight, WEBGL);
+  // p5 keeps the last frame (preserveDrawingBuffer), which costs phones a full-screen copy every
+  // frame; nothing reads the canvas back. Every frame is opaque, so no alpha channel either.
+  setAttributes({ preserveDrawingBuffer: false, alpha: false, stencil: false });
   resetCamera();
   initRenderer();
   noStroke();

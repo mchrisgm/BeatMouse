@@ -86,12 +86,9 @@ class Block {
       blendMode(ADD);
       // The glow rings add up, brightest next to the arrow and fading outwards.
       const glow = scaled(mixColor(this.rgb, [255, 255, 255], 0.5), 0.17);
-      for (const ring of this.cutDirection == 8 ? dotGlowMeshes : arrowGlowMeshes) {
-        drawMesh(ring, glow, { emissive: 1, fog: 0.7 });
-        translate(0, 0, 0.002);
-      }
+      drawMesh(this.cutDirection == 8 ? dotGlowMesh : arrowGlowMesh, glow, { emissive: 1, fog: 0.7 });
       blendMode(BLEND);
-      translate(0, 0, 0.01);
+      translate(0, 0, 0.02);
       drawMesh(this.cutDirection == 8 ? dotOutlineMesh : arrowOutlineMesh, [110, 110, 118], { emissive: 1, fog: 0.7 });
       translate(0, 0, 0.015);
       drawMesh(mark, [255, 255, 255], { emissive: 1, fog: 0.7 });
