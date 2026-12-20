@@ -92,7 +92,7 @@ class Block {
       }
       blendMode(BLEND);
       translate(0, 0, 0.01);
-      drawMesh(this.cutDirection == 8 ? dotOutlineMesh : arrowOutlineMesh, [0, 0, 0], { emissive: 1, fog: 0.7 });
+      drawMesh(this.cutDirection == 8 ? dotOutlineMesh : arrowOutlineMesh, [110, 110, 118], { emissive: 1, fog: 0.7 });
       translate(0, 0, 0.015);
       drawMesh(mark, [255, 255, 255], { emissive: 1, fog: 0.7 });
     }

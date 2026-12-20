@@ -66,22 +66,24 @@ void main() {
   float band = smoothstep(0.55, 0.75, -r.y) * (1.0 - smoothstep(0.85, 0.98, -r.y));
   c += uGloss * (sky * 0.35 + band * 0.9 + pow(max(-r.y, 0.0), 20.0) * 0.8) * mix(vec3(1.0), uColor, 0.3);
   if (uCandy > 0.5) {
-    // Satin metal: the body's own colour tints every reflection, and the rough finish blurs them into
-    // broad soft gradients. Faces seen head-on stay deep; the rounded edges pick up the light around them.
-    float grain = hash(floor(vLocal.xy * 140.0) + floor(vLocal.z * 140.0)) - 0.5;  // a faint, fine grit
-    float ndv = max(dot(n, v), 0.0);
-    float refl = 0.14 + 0.86 * pow(1.0 - ndv, 1.8);
-    float up = -r.y + grain * 0.06;
-    vec3 env = uColor * mix(0.12, 1.35, smoothstep(-0.6, 0.7, up));      // dark below, bright tinted above
-    env += mix(uColor, vec3(1.0), 0.45) * smoothstep(0.35, 1.0, up) * 0.55; // soft pale ceiling light
-    env += uColor * smoothstep(0.2, 1.0, abs(r.x)) * 0.6;                    // neon either side
-    // The face darkens towards its bottom, like a satin surface under a light overhead.
-    vec3 body = uColor * (0.2 + 0.38 * diff) * (1.05 - 0.3 * clamp(vLocal.y, -1.0, 1.0) * step(0.0, abs(n.z) - 0.6));
-    // One broad, dull highlight from the upper left instead of a sharp glint.
+    // Satin faces with a light gloss, and polished, mirror-bright rounded edges and corners.
+    vec3 ap = abs(vLocal);
+    float mx = max(ap.x, max(ap.y, ap.z)), mn = min(ap.x, min(ap.y, ap.z));
+    float edge = smoothstep(0.6, 0.82, ap.x + ap.y + ap.z - mx - mn);  // 1 on the bevels, 0 on the flat faces
+    float grain = hash(floor(vLocal.xy * 140.0) + floor(vLocal.z * 140.0)) - 0.5;
+    float up = -r.y;
     vec3 l2 = normalize(vec3(-0.45, -0.55, 1.0));
-    float sheen = pow(max(dot(n, normalize(l2 + v)), 0.0), 10.0) * 0.22;
-    c = mix(body, env, refl) + mix(uColor, vec3(1.0), 0.5) * (sheen + spec * 0.18);
-    c *= 1.0 + grain * 0.035;
+    float h2 = max(dot(n, normalize(l2 + v)), 0.0);
+    // Faces: soft diffuse colour, darker towards the bottom, a broad dull sheen and a faint reflection.
+    vec3 face = uColor * (0.24 + 0.46 * diff) * (1.05 - 0.25 * clamp(vLocal.y, -1.0, 1.0) * step(0.0, abs(n.z) - 0.6));
+    face += mix(uColor, vec3(1.0), 0.4) * (pow(h2, 8.0) * 0.16 + smoothstep(0.3, 1.0, up) * 0.1);
+    face *= 1.0 + grain * 0.03;
+    // Edges: a sharp mirror of the scene, coloured by the metal, with white light strips and glints.
+    vec3 env = uColor * mix(0.1, 1.5, smoothstep(-0.1, 0.5, up));
+    env += vec3(1.0) * smoothstep(0.55, 0.62, up) * (1.0 - smoothstep(0.82, 0.88, up));
+    env += mix(uColor, vec3(1.0), 0.3) * smoothstep(0.6, 0.85, abs(r.x)) * 0.45;
+    env += vec3(pow(h2, 60.0) * 1.3 + spec * 1.2);
+    c = mix(face, env, edge);
   }
   c = mix(c, uColor, uSelfLit);
   float alpha = uAlpha;
