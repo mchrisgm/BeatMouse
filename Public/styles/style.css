@@ -961,13 +961,37 @@ input[type="range"]::-moz-range-thumb {
   pointer-events: none;
 }
 
-.hud-progress {
+.hud-timeline {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: rgba(255, 255, 255, 0.08);
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font: normal 1rem/1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.85);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9);
+}
+
+/* Landscape / desktop: beside the platform edge, time above the bar, vertically centred on the edge. */
+.hud-timeline.side {
+  grid-template-columns: auto 1fr;
+  grid-template-areas: "elapsed total" "bar bar";
+  row-gap: 5px;
+  transform: translateY(-50%);
+  font-size: 1.15rem;
+}
+
+.hud-timeline.side #hud-elapsed { grid-area: elapsed; }
+.hud-timeline.side #hud-total { grid-area: total; justify-self: end; }
+.hud-timeline.side .hud-progress { grid-area: bar; }
+
+.hud-progress {
+  height: 4px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .hud-progress span {
