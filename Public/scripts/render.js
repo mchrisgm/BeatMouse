@@ -66,22 +66,22 @@ void main() {
   float band = smoothstep(0.55, 0.75, -r.y) * (1.0 - smoothstep(0.85, 0.98, -r.y));
   c += uGloss * (sky * 0.35 + band * 0.9 + pow(max(-r.y, 0.0), 20.0) * 0.8) * mix(vec3(1.0), uColor, 0.3);
   if (uCandy > 0.5) {
-    // Deep body colour, darker where it turns from the light, so the faces read apart.
-    vec3 body = uColor * (0.22 + 0.78 * diff);
-    // The lacquer reflects a dark floor, a bright ceiling and a sharp softbox above; more at grazing angles.
-    float fres = 0.08 + 0.92 * pow(1.0 - max(dot(n, v), 0.0), 4.0);
-    float up = -r.y;
-    vec3 env = mix(uColor * 0.15, vec3(1.0), smoothstep(0.1, 0.8, up));
-    float softbox = smoothstep(0.62, 0.7, up) * (1.0 - smoothstep(0.9, 0.97, up));
-    // Two studio lights glint off the front: a tight one from the upper left and a broad one behind the player.
+    // Satin metal: the body's own colour tints every reflection, and the rough finish blurs them into
+    // broad soft gradients. Faces seen head-on stay deep; the rounded edges pick up the light around them.
+    float grain = hash(floor(vLocal.xy * 140.0) + floor(vLocal.z * 140.0)) - 0.5;  // a faint, fine grit
+    float ndv = max(dot(n, v), 0.0);
+    float refl = 0.14 + 0.86 * pow(1.0 - ndv, 1.8);
+    float up = -r.y + grain * 0.06;
+    vec3 env = uColor * mix(0.12, 1.35, smoothstep(-0.6, 0.7, up));      // dark below, bright tinted above
+    env += mix(uColor, vec3(1.0), 0.45) * smoothstep(0.35, 1.0, up) * 0.55; // soft pale ceiling light
+    env += uColor * smoothstep(0.2, 1.0, abs(r.x)) * 0.6;                    // neon either side
+    // The face darkens towards its bottom, like a satin surface under a light overhead.
+    vec3 body = uColor * (0.2 + 0.38 * diff) * (1.05 - 0.3 * clamp(vLocal.y, -1.0, 1.0) * step(0.0, abs(n.z) - 0.6));
+    // One broad, dull highlight from the upper left instead of a sharp glint.
     vec3 l2 = normalize(vec3(-0.45, -0.55, 1.0));
-    float glint = pow(max(dot(n, normalize(l2 + v)), 0.0), 140.0) * 1.6 + pow(max(dot(n, normalize(l2 + v)), 0.0), 18.0) * 0.18;
-    // A diagonal sheen across the front face, like a window reflected in the lacquer.
-    float front = smoothstep(0.9, 0.99, vLocal.z);
-    float dg = (vLocal.y - vLocal.x) * 0.7071;
-    float sheen = front * (smoothstep(-0.55, -0.4, dg) * (1.0 - smoothstep(-0.25, -0.1, dg)) * 0.35
-      + smoothstep(-0.05, 0.02, dg) * (1.0 - smoothstep(0.08, 0.15, dg)) * 0.18);
-    c = body + env * fres + vec3(softbox * 0.85 + glint + spec * 0.6 + sheen);
+    float sheen = pow(max(dot(n, normalize(l2 + v)), 0.0), 10.0) * 0.22;
+    c = mix(body, env, refl) + mix(uColor, vec3(1.0), 0.5) * (sheen + spec * 0.18);
+    c *= 1.0 + grain * 0.035;
   }
   c = mix(c, uColor, uSelfLit);
   float alpha = uAlpha;
@@ -123,11 +123,11 @@ void main() {
 
 let fogColor = [0.03, 0.025, 0.07]; // tinted by the song's colours each frame
 let sceneShader;
-let cubeMesh, arrowMesh, arrowOutlineMesh, dotMesh, dotOutlineMesh, halfCubeMesh;
+let cubeMesh, arrowMesh, arrowOutlineMesh, arrowGlowMeshes, dotMesh, dotOutlineMesh, dotGlowMeshes, halfCubeMesh;
 
 function initRenderer() {
   sceneShader = createShader(SCENE_VERT, SCENE_FRAG);
-  cubeMesh = roundedBox(1, 0.22, 3, 'cube');
+  cubeMesh = roundedBox(1, 0.36, 5, 'cube');
   halfCubeMesh = roundedBox(1, 0.22, 3, 'half', [0.5, 1, 1]);
   // A wide, flat wedge for an "up" cut: a bar near the bottom edge with a short point aiming
   // up (-y). Block rotates it to the cut direction, so it always sits on the side you swing from.
@@ -135,9 +135,13 @@ function initRenderer() {
   arrowMesh = polygonMesh(wedge);
   // The same wedge grown by a thin rim, drawn black behind the arrow so it reads on pale cubes.
   arrowOutlineMesh = polygonMesh(growPolygon(wedge, 0.035));
+  // Rings of light around the arrow, drawn additively, so it looks lit from within like a light panel.
+  const glowSizes = [0.03, 0.06, 0.09, 0.12, 0.15];
+  arrowGlowMeshes = glowSizes.map((d) => polygonMesh(growPolygon(wedge, d)));
   const circle = (r) => Array.from({ length: 20 }, (_, i) => [Math.cos(i / 20 * TWO_PI) * r, Math.sin(i / 20 * TWO_PI) * r]);
   dotMesh = polygonMesh(circle(0.3));
   dotOutlineMesh = polygonMesh(circle(0.335));
+  dotGlowMeshes = glowSizes.map((d) => polygonMesh(circle(0.3 + d)));
 }
 
 // A flat mesh facing +z from a convex polygon's points (in order), as a triangle fan.

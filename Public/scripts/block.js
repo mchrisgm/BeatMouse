@@ -79,15 +79,17 @@ class Block {
       rotateZ(this.rotation);
       // Chain links are flat slivers.
       if (this.link) scale(s, s * 0.4, s); else scale(s);
-      drawMesh(cubeMesh, this.rgb, { rim: 0.6, emissive: 0.06, candy: true });
+      drawMesh(cubeMesh, this.rgb, { candy: true });
       // The arrow (or dot) is pure white and unlit, slightly in front of the face, with a soft glow behind it.
       const mark = this.cutDirection == 8 ? dotMesh : arrowMesh;
       translate(0, 0, 1.01);
       blendMode(ADD);
-      push();
-      scale(1.3);
-      drawMesh(mark, scaled(mixColor(this.rgb, [255, 255, 255], 0.6), 0.5), { emissive: 1, fog: 0.7 });
-      pop();
+      // The glow rings add up, brightest next to the arrow and fading outwards.
+      const glow = scaled(mixColor(this.rgb, [255, 255, 255], 0.5), 0.17);
+      for (const ring of this.cutDirection == 8 ? dotGlowMeshes : arrowGlowMeshes) {
+        drawMesh(ring, glow, { emissive: 1, fog: 0.7 });
+        translate(0, 0, 0.002);
+      }
       blendMode(BLEND);
       translate(0, 0, 0.01);
       drawMesh(this.cutDirection == 8 ? dotOutlineMesh : arrowOutlineMesh, [0, 0, 0], { emissive: 1, fog: 0.7 });
