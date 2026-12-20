@@ -63,7 +63,13 @@ function initUi() {
     strt = true;
     if (!isTouch()) $('song-search').focus(); // on a phone it would pop up the keyboard
   });
-  $('song-search').addEventListener('input', renderSongList);
+  // BeatSaver is searched over the network, so it waits for a pause in typing.
+  let searchTimer = null;
+  $('song-search').addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    if (options.song_View == 'beatsaver') searchTimer = setTimeout(renderSongList, 400);
+    else renderSongList();
+  });
   // A mouse wheel scrolls the album row sideways.
   $('song-views').addEventListener('wheel', (e) => {
     if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
@@ -184,7 +190,7 @@ function setSongView(view) {
 // The tile row above the search box. Built once the song list has loaded.
 function renderSongViews() {
   const albums = albumNames();
-  if (!['all', 'liked'].includes(options.song_View) && !albums.includes(options.song_View.slice(6))) options.song_View = 'all';
+  if (!['all', 'liked', 'beatsaver'].includes(options.song_View) && !albums.includes(options.song_View.slice(6))) options.song_View = 'all';
 
   const tile = (view, label, art) => {
     const button = document.createElement('button');
@@ -209,6 +215,7 @@ function renderSongViews() {
   const tiles = [
     tile('all', 'All songs', icon('view-icon-az', '<span>A</span><span>Z</span>')),
     tile('liked', 'Liked', icon('view-icon-heart', HEART_SVG)),
+    tile('beatsaver', 'BeatSaver', icon('view-icon-beatsaver', '<span>BS</span>')),
   ];
   for (const album of albums) {
     // The album shows the cover of its first song that has one.
@@ -248,6 +255,7 @@ function filteredSongs() {
 }
 
 function renderSongList() {
+  if (options.song_View == 'beatsaver') return renderBeatsaverList();
   const list = $('song-list');
   list.replaceChildren();
   for (const song of filteredSongs()) {
@@ -293,6 +301,57 @@ function renderSongList() {
   }
 }
 
+const textEl = (tag, className, text) => {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  el.textContent = text;
+  return el;
+};
+
+// The BeatSaver view: curated OneSaber maps, or search results, with the mapper credited on each row.
+function renderBeatsaverList() {
+  const query = $('song-search').value.trim();
+  if (query !== beatsaver.query) {
+    loadBeatsaverMaps(query); // renders again when the page arrives
+    return;
+  }
+  const list = $('song-list');
+  list.replaceChildren();
+  for (const map of beatsaver.maps) {
+    const li = document.createElement('li');
+    li.className = 'song-row';
+    const button = textEl('button', 'song-pick', map.title);
+    if (map.artist) button.append(textEl('span', 'muted', map.artist));
+    if (map.mapper) button.append(textEl('span', 'muted mapper', 'Mapped by ' + map.mapper));
+    button.setAttribute('aria-pressed', String(customSong && beatsaver.selected && beatsaver.selected.id == map.id));
+    button.addEventListener('click', async () => {
+      if (loading || downloadingSong) return;
+      await playBeatsaverMap(map);
+      renderSongList();
+    });
+    li.append(button);
+    list.append(li);
+  }
+  const more = beatsaver.page + 1 < beatsaver.pages;
+  if (beatsaver.loading || beatsaver.error || more) {
+    const li = document.createElement('li');
+    const button = textEl('button', 'btn btn-ghost btn-sm btn-block', beatsaver.loading ? 'Loading…' : beatsaver.error || 'Load more');
+    button.disabled = beatsaver.loading;
+    button.addEventListener('click', () => loadBeatsaverMaps(query));
+    li.append(button);
+    list.append(li);
+  } else if (!beatsaver.maps.length) {
+    list.append(textEl('li', 'muted', query ? 'No OneSaber maps match' : 'No maps found'));
+  }
+  const credit = textEl('li', 'muted beatsaver-credit', 'Maps from ');
+  const link = textEl('a', '', 'BeatSaver');
+  link.href = 'https://beatsaver.com/?order=Curated&characteristics=OneSaber';
+  link.target = '_blank';
+  link.rel = 'noopener';
+  credit.append(link, ', made by its community of mappers.');
+  list.append(credit);
+}
+
 let coverUrl = null;
 
 const selectedDifficultyLabel = () => (difficulties.find((d) => d.id == selected_difficulty) || { label: selected_difficulty }).label;
@@ -307,8 +366,19 @@ function renderSongInfo() {
 
   $('song-title').textContent = songInfo.title;
   $('song-artist').textContent = 'By ' + songInfo.artist;
+  const fromBeatsaver = customSong && beatsaver.selected;
+  const mapper = fromBeatsaver ? beatsaver.selected.mapper || songInfo.mapper : songInfo.mapper;
+  $('song-mapper').replaceChildren(mapper ? 'Mapped by ' + mapper : '');
+  if (fromBeatsaver) {
+    const link = textEl('a', '', 'on BeatSaver');
+    link.href = beatsaverMapUrl(beatsaver.selected);
+    link.target = '_blank';
+    link.rel = 'noopener';
+    $('song-mapper').append(mapper ? ' ' : '', link);
+  }
   renderDifficulties();
   renderSongList();
+  refreshLeaderboard(true); // a zip after a zip keeps the same (empty) key, but its message differs
 }
 
 function renderDifficulties() {
@@ -419,7 +489,7 @@ function renderLeaderboard() {
     li.append(name, points);
     list.append(li);
   }
-  const empty = customSong ? 'No leaderboard for songs from your computer'
+  const empty = customSong ? (beatsaver.selected ? 'No leaderboard for BeatSaver maps' : 'No leaderboard for songs from your computer')
     : leaderboardEntries.length == 0 ? 'No scores yet for ' + (selected_difficulty ? selectedDifficultyLabel() : 'this song') : '';
   $('leaderboard-empty').textContent = empty;
   $('leaderboard-empty').hidden = !empty;

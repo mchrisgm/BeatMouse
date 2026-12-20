@@ -29,7 +29,8 @@ function createApp({ catalog, scores, likes, dbx, oauth, jwtSecret, secureCookie
         'script-src': ["'self'", 'https://cdnjs.cloudflare.com', 'https://cdn.jsdelivr.net'],
         'img-src': ["'self'", 'data:', 'blob:', 'https://cdn.discordapp.com'],
         'media-src': ["'self'", 'blob:'],
-        'connect-src': ["'self'", 'blob:', 'https://cdn.jsdelivr.net'], // the service worker caches the CDN scripts
+        // jsdelivr: the service worker caches the CDN scripts. BeatSaver: its map search and zips.
+        'connect-src': ["'self'", 'blob:', 'https://cdn.jsdelivr.net', 'https://*.beatsaver.com'],
         'upgrade-insecure-requests': secureCookies ? [] : null,
       },
     },

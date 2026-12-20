@@ -39,9 +39,9 @@ const getMe = async () => {
   }
 };
 
-// Plays a Beat Saber song zip straight from disk, nothing is uploaded.
-const getCustomSong = async () => {
-  const zip = await JSZip.loadAsync(document.querySelector('[type="file"]').files[0]);
+// Reads a Beat Saber song zip (from disk or BeatSaver) into songFiles; nothing is uploaded.
+const openSongZip = async (blob) => {
+  const zip = await JSZip.loadAsync(blob);
   songFiles = new Map();
   for (const entry of Object.values(zip.files)) {
     if (entry.dir) continue;
@@ -52,7 +52,8 @@ const getCustomSong = async () => {
 
 document.getElementById("file-selector").addEventListener("change", async () => {
   try {
-    await getCustomSong();
+    await openSongZip(document.getElementById("file-selector").files[0]);
+    beatsaver.selected = null;
     await loadSong();
   } catch (e) {
     console.error("Could not open that song zip", e);
