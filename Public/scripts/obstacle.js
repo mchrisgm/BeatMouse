@@ -44,23 +44,15 @@ class Obstacle {
     return cam.centerZ - this.pos.z < 3000 && cam.centerZ - (this.pos.z - this.length) > -2000;
   }
 
-  // A see-through energy wall with bright edges.
+  // A translucent force field. It writes no depth, so notes behind or inside it stay visible.
   display() {
     const w = this.size * this.width, h = this.h, len = this.length;
-    const rgb = this.color.levels.slice(0, 3);
     push();
     translate(this.pos.x, this.pos.y, this.pos.z - len / 2);
-    push();
     scale(w, h, len);
-    drawMesh('box', rgb, { emissive: 0.5, rim: 1.5, alpha: 0.28 });
-    pop();
-    for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      push();
-      translate(x * w / 2, y * h / 2, 0);
-      scale(2.5, 2.5, len);
-      drawMesh('box', scaled(rgb, 1.3), { emissive: 1 });
-      pop();
-    }
+    drawingContext.depthMask(false);
+    drawMesh('box', this.color.levels.slice(0, 3), { field: [w, h, len] });
+    drawingContext.depthMask(true);
     pop();
   }
 }

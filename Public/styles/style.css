@@ -1627,3 +1627,20 @@ body.touch .mouse-only {
   .song-list button { font-size: 1.2rem; }
   .btn-lg { font-size: 1.4rem; }
 }
+
+/* Portrait phones: a one-line selected-song strip, so most of the height scrolls the song list. */
+@media (max-width: 700px) and (orientation: portrait) {
+  .song-info { gap: 8px; padding-top: 10px; }
+  .song-card { gap: 12px; align-items: center; }
+  .cover { width: 56px; }
+  .song-meta { flex: 1; }
+  .song-meta h3 { font-size: 1.45rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #song-artist { margin-top: 2px; font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stats { display: flex; flex-wrap: wrap; gap: 0 12px; min-width: 0; margin: 2px 0 0 !important; font-size: 0.95rem; color: var(--muted); }
+  .stat-row { flex-direction: row-reverse; justify-content: flex-end; gap: 4px; }
+  .difficulties { flex-wrap: nowrap; overflow-x: auto; gap: 4px; touch-action: pan-x; scrollbar-width: none; }
+  .difficulties button { flex: 0 0 auto; min-height: 40px; font-size: 1.15rem; }
+  #play-button { min-height: 46px; }
+  #custom-song { min-height: 36px; font-size: 0.9rem; }
+  .status:empty { display: none; }
+}
