@@ -1878,3 +1878,10 @@ body.touch .mouse-only {
   padding: 10px 14px;
   font-size: 0.8rem;
 }
+
+/* Two-saber maps that play converted to one saber. */
+.converted-badge {
+  display: inline-block; margin-left: 0.4em; padding: 0 0.35em; vertical-align: middle;
+  font-size: 0.7rem; line-height: 1.4; letter-spacing: 0.05em; font-weight: 600;
+  border: 1px solid currentColor; border-radius: 3px; opacity: 0.85;
+}
