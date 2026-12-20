@@ -115,10 +115,10 @@ function initRenderer() {
   const wedge = [[-0.7, 0.62], [0.7, 0.62], [0.7, 0.5], [0, 0.18], [-0.7, 0.5]];
   arrowMesh = polygonMesh(wedge);
   // The same wedge grown by a thin rim, drawn black behind the arrow so it reads on pale cubes.
-  arrowOutlineMesh = polygonMesh(growPolygon(wedge, 0.07));
+  arrowOutlineMesh = polygonMesh(growPolygon(wedge, 0.035));
   const circle = (r) => Array.from({ length: 20 }, (_, i) => [Math.cos(i / 20 * TWO_PI) * r, Math.sin(i / 20 * TWO_PI) * r]);
   dotMesh = polygonMesh(circle(0.3));
-  dotOutlineMesh = polygonMesh(circle(0.37));
+  dotOutlineMesh = polygonMesh(circle(0.335));
 }
 
 // A flat mesh facing +z from a convex polygon's points (in order), as a triangle fan.
