@@ -123,16 +123,18 @@ function renderSongList() {
 
 let coverUrl = null;
 
+const selectedDifficultyLabel = () => (difficulties.find((d) => d.id == selected_difficulty) || { label: selected_difficulty }).label;
+
 // Called after a song's files have loaded.
 function renderSongInfo() {
   if (coverUrl) URL.revokeObjectURL(coverUrl);
-  const cover = songFiles.get(song_infoDat['_coverImageFilename']);
+  const cover = songFiles.get(songInfo.coverFilename);
   coverUrl = cover ? URL.createObjectURL(cover) : null;
   $('song-cover').hidden = !coverUrl;
   if (coverUrl) $('song-cover').src = coverUrl;
 
-  $('song-title').textContent = song_infoDat['_songName'];
-  $('song-artist').textContent = 'By ' + song_infoDat['_songAuthorName'];
+  $('song-title').textContent = songInfo.title;
+  $('song-artist').textContent = 'By ' + songInfo.artist;
   renderDifficulties();
   renderSongList();
 }
@@ -142,13 +144,13 @@ function renderDifficulties() {
   box.replaceChildren();
   for (const diff of difficulties) {
     const button = document.createElement('button');
-    button.textContent = diff.name;
-    button.setAttribute('aria-pressed', String(diff.name == selected_difficulty));
-    button.addEventListener('click', () => selectDifficulty(diff.name));
+    button.textContent = diff.label;
+    button.setAttribute('aria-pressed', String(diff.id == selected_difficulty));
+    button.addEventListener('click', () => selectDifficulty(diff.id));
     box.append(button);
   }
-  const stats = [['BPM', Math.round(song_infoDat['_beatsPerMinute'])]];
-  if (beatmap) stats.push(['Notes', beatmap['_notes'].length], ['Obstacles', (beatmap['_obstacles'] || []).length]);
+  const stats = [['BPM', Math.round(songInfo.bpm)]];
+  if (mapData) stats.push(['Notes', mapData.notes.length], ['Obstacles', mapData.obstacles.length]);
   $('song-stats').replaceChildren(...stats.map(([label, value]) => {
     const row = document.createElement('span');
     row.className = 'stat-row';
@@ -214,9 +216,9 @@ function loadingPercent() {
 }
 
 function renderResults() {
-  $('results-song').textContent = song_infoDat['_songName'];
-  $('results-artist').textContent = song_infoDat['_songAuthorName'];
-  $('results-difficulty').textContent = selected_difficulty;
+  $('results-song').textContent = songInfo.title;
+  $('results-artist').textContent = songInfo.artist;
+  $('results-difficulty').textContent = selectedDifficultyLabel();
   $('results-cuts').textContent = hit + ' / ' + noteCount;
   $('results-score').textContent = formatScore(score);
   const accuracy = noteCount ? hit / noteCount : 0;
@@ -243,7 +245,7 @@ function renderLeaderboard() {
     list.append(li);
   }
   const empty = customSong ? 'No leaderboard for songs from your computer'
-    : leaderboardEntries.length == 0 ? 'No scores yet for ' + (selected_difficulty || 'this song') : '';
+    : leaderboardEntries.length == 0 ? 'No scores yet for ' + (selected_difficulty ? selectedDifficultyLabel() : 'this song') : '';
   $('leaderboard-empty').textContent = empty;
   $('leaderboard-empty').hidden = !empty;
 }

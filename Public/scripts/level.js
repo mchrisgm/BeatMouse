@@ -6,38 +6,13 @@ function setEnvironmentSettings() {
     }
   }
 
-  let beatMapSets = song_infoDat['_difficultyBeatmapSets'];
-  for (let mapSet of beatMapSets) {
-    if (mapSet['_beatmapCharacteristicName'] == 'OneSaber') {
-      for (let diff of mapSet['_difficultyBeatmaps']) {
-        if (diff['_difficulty'] == selected_difficulty) {
-          let customData = diff['_customData'];
-          if (customData) {
-            if (customData['_colorLeft']) {
-              let c = customData['_colorLeft'];
-              levelScheme['L'] = [
-                Math.floor(c['r'] * 255),
-                Math.floor(c['g'] * 255),
-                Math.floor(c['b'] * 255)];
-            }
-            if (customData['_colorRight']) {
-              let c = customData['_colorRight'];
-              levelScheme['R'] = [
-                Math.floor(c['r'] * 255),
-                Math.floor(c['g'] * 255),
-                Math.floor(c['b'] * 255)];
-            }
-            if (customData['_obstacleColor']) {
-              let c = customData['_obstacleColor'];
-              levelScheme['W'] = [
-                Math.floor(c['r'] * 255),
-                Math.floor(c['g'] * 255),
-                Math.floor(c['b'] * 255)];
-            }
-          }
-        }
-      }
-    }
+  const diff = difficulties.find((d) => d.id == selected_difficulty);
+  const customData = diff && diff.customData;
+  if (customData) {
+    const rgb = (c) => [Math.floor(c['r'] * 255), Math.floor(c['g'] * 255), Math.floor(c['b'] * 255)];
+    if (customData['_colorLeft']) levelScheme['L'] = rgb(customData['_colorLeft']);
+    if (customData['_colorRight']) levelScheme['R'] = rgb(customData['_colorRight']);
+    if (customData['_obstacleColor']) levelScheme['W'] = rgb(customData['_obstacleColor']);
   }
 
   let c = levelScheme;
@@ -45,39 +20,49 @@ function setEnvironmentSettings() {
   trailColor = `rgb(${c['R'][0]}, ${c['R'][1]}, ${c['R'][2]})`;
 }
 
+// Lane centres in world units: a lane is 60 wide and a row 50 tall, row 0 at the bottom (y grows downwards).
+const laneX = (x) => -90 + 60 * gridPos(x);
+const laneY = (y) => 55 - 50 * gridPos(y);
+
 function generateNotes() {
+  const diff = difficulties.find((d) => d.id == selected_difficulty);
+  const seconds = mapTimer(bpm, mapData.bpmEvents, mapData.audioData);
+
+  // The map's own note speed (NJS, metres per second; a lane is 0.6 m) and how far ahead notes appear.
+  const jump = halfJump(bpm, diff.njs, diff.offset);
+  noteSpeed = diff.njs * UNITS_PER_METRE;
+  noteAhead = Math.max(jump.metres * UNITS_PER_METRE, 600);
+  HIT_EARLY = HIT_EARLY_SECONDS * noteSpeed;
+  HIT_LATE = HIT_LATE_SECONDS * noteSpeed;
 
   noteCount = 0;
   beats = [];
   obstacles = [];
-  let notes = beatmap['_notes'];
-  for (let note of notes) {
-    let time = note['_time'];
-    let type = note['_type'];
-    let lineIndex = note['_lineIndex'];
-    let lineLayer = note['_lineLayer'];
-    let cutDirection = note['_cutDirection'];
-    let block = new Block(time, lineIndex, lineLayer, type, cutDirection);
-    beats.push(block);
-    if (type != 3) { noteCount += 1; }
+  const notes = [...mapData.notes];
+  for (const chain of mapData.chains) {
+    // The chain's head is a normal note; add it when the map did not list it on its own.
+    const head = notes.find((n) => Math.abs(n.b - chain.b) < 1e-3 && n.x == chain.x && n.y == chain.y && n.c == chain.c);
+    if (!head) notes.push({ b: chain.b, x: chain.x, y: chain.y, c: chain.c, d: chain.d, a: 0 });
+    // Links run from head to tail; the squish factor shortens the path.
+    for (let i = 1; i < chain.sc; i++) {
+      const f = i / (chain.sc - 1);
+      const x = chain.x + (chain.tx - chain.x) * f * chain.s;
+      const y = chain.y + (chain.ty - chain.y) * f * chain.s;
+      beats.push(new Block(seconds(chain.b + (chain.tb - chain.b) * f), x, y, chain.c, 8, 0, true));
+      noteCount += 1;
+    }
   }
+  for (const n of notes) beats.push(new Block(seconds(n.b), n.x, n.y, n.c, n.d, n.a));
+  for (const n of mapData.bombs) beats.push(new Block(seconds(n.b), n.x, n.y, 3, 8, 0));
+  noteCount += notes.length;
   beats.sort((a, b) => a.time - b.time);
   firstActive = 0;
 
-  // beats.push(new Block(2,1,0,0,1));
-
-  let obs = beatmap['_obstacles'];
-  for (let obstacle of obs) {
-    let time = obstacle['_time'];
-    let type = obstacle['_type'];
-    let lineIndex = obstacle['_lineIndex'];
-    let duration = obstacle['_duration'];
-    let width = obstacle['_width'];
-    let o = new Obstacle(time, lineIndex, type, duration, width);
-    obstacles.push(o);
+  for (const w of mapData.obstacles) {
+    const start = seconds(w.b);
+    const o = new Obstacle(start, seconds(w.b + w.d) - start, w.x, w.y, w.w, w.h);
+    if (o.length > 0 && o.width > 0 && o.h > 0) obstacles.push(o);
   }
-
-
 }
 
 function resetStats() {
@@ -116,7 +101,7 @@ function displayMap() {
   for (let i = firstActive; i < beats.length; i++) {
     const block = beats[i];
     block.move(t);
-    if (cam.centerZ - block.pos.z >= 3000) break;
+    if (BEAT_Z - block.pos.z >= noteAhead) break;
     if (block.hit || block.missed || cam.centerZ - block.pos.z <= -2000) continue;
 
     block.display();
@@ -135,7 +120,13 @@ function displayMap() {
 
   for (const obstacle of obstacles) {
     obstacle.move(t);
-    if (obstacle.isVisible()) obstacle.display();
+    if (!obstacle.isVisible()) continue;
+    obstacle.display();
+    // The blade is the player's body here: moving it into a wall breaks the combo, like walls hurt in VR.
+    if (sp && !paused && obstacle.bladeEntered()) {
+      combo = 0;
+      showPopup("Wall", width / 2, height * 0.7, "rgb(255, 60, 90)", true);
+    }
   }
 }
 

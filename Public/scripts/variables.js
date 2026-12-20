@@ -41,17 +41,22 @@ let selected_difficulty;
 let selected_Song;
 let downloadingSong = false;
 let beatmap;
+// The selected song's Info.dat and difficulty, read into one shape whatever their version (mapformat.js).
+let songInfo;
+let mapData;
 
-let indexs = [-90, -30, 30, 90];
-let layers = [55, 5, -45];
-
-// World units per second. Used to come from song length, which made short songs unplayably fast.
-const noteSpeed = 2000;
+// World units per metre: a lane is 0.6 m and 60 units wide.
+const UNITS_PER_METRE = 100;
+// World units per second, from the map's NJS, and how far before the beat line notes appear (level.js generateNotes).
+let noteSpeed = 2000;
+let noteAhead = 3600;
 // z where a note sits exactly on its beat (the beat line), and how far before and after it a cut counts.
-// The camera sits cameraDistance() behind it (script.js).
+// The camera sits cameraDistance() behind it (script.js). The window is set in seconds, so it is the same at any note speed.
 const BEAT_Z = 600;
-const HIT_EARLY = 150;
-const HIT_LATE = 220;
+const HIT_EARLY_SECONDS = 0.075;
+const HIT_LATE_SECONDS = 0.11;
+let HIT_EARLY = 150;
+let HIT_LATE = 220;
 let songError = '';
 let firstActive = 0;
 let songDuration;
