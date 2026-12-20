@@ -11,6 +11,27 @@ function setIfChanged(key, value, apply) {
   apply(value);
 }
 
+const formatTime = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+
+// Pins the song timeline to the platform's front edge, projected from the resting camera:
+// right under the edge on portrait screens, beside it on landscape ones.
+function placeTimeline() {
+  const k = height / 2 / (cameraDistance() * Math.tan(fieldOfView() / 2)); // px per unit at the beat line
+  const edgeY = height / 2 + (TRACK_Y + 10) * k; // bottom of the platform's front face
+  const halfW = 145 * k;
+  const portrait = width < height;
+  const layout = portrait
+    ? [width / 2 - halfW, edgeY + 10, 2 * halfW]
+    : [width / 2 + 155 * k + 24, edgeY - 10 * k, Math.max(120, Math.min(260, width / 2 - halfW - 48))];
+  setIfChanged('timeline', (portrait ? 'p' : 's') + layout.map(Math.round).join(','), () => {
+    const el = $('hud-timeline');
+    el.classList.toggle('side', !portrait);
+    el.style.left = layout[0] + 'px';
+    el.style.top = layout[1] + 'px';
+    el.style.width = layout[2] + 'px';
+  });
+}
+
 const formatScore = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 const displayName = (name) => name.replaceAll('_', ' ');
 
@@ -359,6 +380,9 @@ function syncUi() {
     });
     const progress = songDuration ? Math.min(1, songTime() / songDuration) : 0;
     setIfChanged('progress', Math.round(progress * 500), (v) => { $('hud-progress').style.transform = `scaleX(${v / 500})`; });
+    setIfChanged('elapsed', formatTime(songDuration ? progress * songDuration : 0), (v) => { $('hud-elapsed').textContent = v; });
+    setIfChanged('total', formatTime(songDuration || 0), (v) => { $('hud-total').textContent = v; });
+    placeTimeline();
   }
 }
 

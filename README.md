@@ -32,7 +32,7 @@ Login, leaderboards and uploads are switched off until all four Discord/JWT vari
 
 ## Songs
 
-Each folder directly under the songs folder is one song, in Beat Saber format: an `Info.dat`, one `.dat` file per difficulty (map versions v2, v3 and v4; `OneSaber`, `Standard` and `NoArrows` difficulties are played, OneSaber listed first), a cover image and one `.ogg`/`.egg` audio file. Folders whose name starts with `_` are ignored.
+Each folder directly under the songs folder is one song, in Beat Saber format: an `Info.dat`, one `.dat` file per difficulty (map versions v2, v3 and v4; only `OneSaber` difficulties are played), a cover image and one `.ogg`/`.egg` audio file. Folders whose name starts with `_` are ignored.
 
 To group songs into an album, put their song folders inside one folder named after the album (`Neon Nights/Midnight Drive/Info.dat`). Albums show as tiles above the song list, next to All songs (A to Z) and Liked. The upload page has an optional Album box that does the same.
 

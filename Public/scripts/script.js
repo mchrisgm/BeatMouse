@@ -43,7 +43,8 @@ async function preload() {
   loggedIn = Boolean(userInfo);
   renderAccount();
 
-  songs = list.sort(byTitle);
+  // Songs with no one-saber difficulty can't be played here, so they are not listed.
+  songs = list.filter((s) => !s.meta || s.meta.difficulties.length > 0).sort(byTitle);
   // Fall back to the first song when the saved one was removed or renamed.
   selected_Song = songs.find((s) => s.name == options['song_Name']) || songs[0];
   options['song_Name'] = selected_Song ? selected_Song.name : '';
