@@ -15,7 +15,9 @@ CREATE TABLE IF NOT EXISTS scores (
 CREATE INDEX IF NOT EXISTS scores_board ON scores (song, difficulty, score DESC);
 CREATE INDEX IF NOT EXISTS scores_user ON scores (user_id);
 CREATE TABLE IF NOT EXISTS likes (user_id text NOT NULL, song text NOT NULL, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, song));
-CREATE TABLE IF NOT EXISTS users (id text PRIMARY KEY, name text NOT NULL, avatar text, providers text[] NOT NULL DEFAULT '{}', created timestamptz NOT NULL DEFAULT now(), settings jsonb);
+CREATE TABLE IF NOT EXISTS users (id text PRIMARY KEY, name text NOT NULL, avatar text, providers text[] NOT NULL DEFAULT '{}', created timestamptz NOT NULL DEFAULT now());
+-- One row per player setting, so new settings need no schema change.
+CREATE TABLE IF NOT EXISTS settings (user_id text NOT NULL, setting text NOT NULL, value jsonb NOT NULL, PRIMARY KEY (user_id, setting));
 CREATE TABLE IF NOT EXISTS links (link text PRIMARY KEY, user_id text NOT NULL);
 CREATE INDEX IF NOT EXISTS links_user ON links (user_id);
 CREATE TABLE IF NOT EXISTS revoked (user_id text PRIMARY KEY, at bigint NOT NULL);
@@ -70,7 +72,6 @@ async function importJson(c, { dbx, dir, log }) {
     await c.query('INSERT INTO users (id, name, avatar, providers, created) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING',
       [id, u.name || 'Player', u.avatar ?? null, u.providers || [], u.created || new Date()]);
   }
-  for (const [id, settings] of Object.entries(accounts.settings || {})) await c.query('UPDATE users SET settings=$2 WHERE id=$1', [id, settings]);
   for (const [link, id] of Object.entries(accounts.links || {})) await c.query('INSERT INTO links VALUES ($1,$2) ON CONFLICT DO NOTHING', [link, id]);
   for (const [id, at] of Object.entries(accounts.revoked || {})) await c.query('INSERT INTO revoked VALUES ($1,$2) ON CONFLICT DO NOTHING', [id, at]);
   log.info('copied saved data from Dropbox into the database', { scores: n, likers: Object.keys(likes).length, accounts: Object.keys(accounts.users || {}).length });
@@ -170,14 +171,21 @@ function openDatabase({ url, dbx, dir, log, pool = new Pool({ connectionString: 
       await tx(pool, async (c) => {
         await c.query('DELETE FROM links WHERE user_id=$1', [id]);
         await c.query('DELETE FROM users WHERE id=$1', [id]);
+        await c.query('DELETE FROM settings WHERE user_id=$1', [id]);
         await c.query('INSERT INTO revoked VALUES ($1,$2) ON CONFLICT (user_id) DO UPDATE SET at=EXCLUDED.at', [id, Math.floor(Date.now() / 1000)]);
       });
     },
     async getSettings(id) {
-      const { rows } = await q('SELECT settings FROM users WHERE id=$1', [id]);
-      return rows.length ? rows[0].settings : null;
+      const { rows } = await q('SELECT setting, value FROM settings WHERE user_id=$1', [id]);
+      return rows.length ? Object.fromEntries(rows.map((r) => [r.setting, r.value])) : null;
     },
-    async setSettings(id, settings) { await q('UPDATE users SET settings=$2 WHERE id=$1', [id, settings]); },
+    // Upserts each setting sent; ones not sent are kept, so an older client never drops a newer setting.
+    async setSettings(id, settings) {
+      const entries = Object.entries(settings);
+      if (!entries.length) return;
+      await q(`INSERT INTO settings (user_id, setting, value) SELECT $1, k, v FROM jsonb_each($2::jsonb) AS t(k, v)
+        ON CONFLICT (user_id, setting) DO UPDATE SET value=EXCLUDED.value`, [id, JSON.stringify(settings)]);
+    },
     flush,
   };
 

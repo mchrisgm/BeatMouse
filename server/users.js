@@ -59,7 +59,8 @@ function createUsers(opts) {
 
   const getSettings = async (id) => (await load()).settings[id] || null;
   async function setSettings(id, settings) {
-    (await load()).settings[id] = settings;
+    const all = (await load()).settings;
+    all[id] = { ...all[id], ...settings };
     store.changed();
   }
 

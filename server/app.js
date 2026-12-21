@@ -159,6 +159,8 @@ function createApp({ catalog, scores, likes, users, dbx, oauth, google, apple, b
   app.put('/api/settings', limiter(1, 60), auth.requireUser, express.json({ limit: '16kb' }), asyncHandler(async (req, res) => {
     const { settings } = req.body;
     if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return res.status(400).json({ error: 'settings must be an object' });
+    const keys = Object.keys(settings);
+    if (keys.length > 100 || keys.some((k) => k.length > 64)) return res.status(400).json({ error: 'Too many settings or a name too long' });
     await users.setSettings(req.user.id, settings);
     res.status(204).end();
   }));

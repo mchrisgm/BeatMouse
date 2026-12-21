@@ -11,7 +11,7 @@ const opts = { skip: !url && 'set TEST_DATABASE_URL to run' };
 const files = {
   '/bm/scores.json': { 'Album/Song/Expert': [{ id: '1', name: 'Ann', score: 900, hit: 9, notes: 10, at: '2026-01-01T00:00:00.000Z' }] },
   '/bm/likes.json': { 1: ['Album/Song'] },
-  '/bm/users.json': { links: { 'discord:1': '1' }, users: { 1: { name: 'Ann', avatar: null, providers: ['discord'], created: '2026-01-01T00:00:00.000Z' } }, revoked: { 9: 100 }, settings: { 1: { app_version: 3.1 } } },
+  '/bm/users.json': { links: { 'discord:1': '1' }, users: { 1: { name: 'Ann', avatar: null, providers: ['discord'], created: '2026-01-01T00:00:00.000Z' } }, revoked: { 9: 100 } },
 };
 const dbx = { async filesDownload({ path }) { return { result: { fileBinary: Buffer.from(JSON.stringify(files[path])) } }; } };
 
@@ -19,7 +19,7 @@ let db;
 before(async () => {
   if (!url) return;
   const admin = new Pool({ connectionString: url });
-  await admin.query('DROP TABLE IF EXISTS meta, scores, likes, users, links, revoked');
+  await admin.query('DROP TABLE IF EXISTS meta, scores, likes, users, links, revoked, settings');
   await admin.end();
   db = openDatabase({ url, dbx, dir: '/bm', log: quiet });
 });
@@ -30,7 +30,6 @@ test('first boot copies the old JSON files in, once', opts, async () => {
   assert.deepEqual(await db.scores.top('Album/Song', 'Expert'), [{ name: 'Ann', score: 900, hit: 9, notes: 10, at: '2026-01-01T00:00:00.000Z' }]);
   assert.deepEqual(await db.likes.list('1'), ['Album/Song']);
   assert.deepEqual(await db.users.get('1'), { id: '1', name: 'Ann', avatar: null });
-  assert.deepEqual(await db.users.getSettings('1'), { app_version: 3.1 });
   assert.equal(await db.users.isRevoked('9', 50), true);
   // A second server copy starting later does not import again.
   const again = openDatabase({ url, dbx: { filesDownload() { throw new Error('should not read'); } }, dir: '/bm', log: quiet });
@@ -59,8 +58,10 @@ test('likes and accounts: sign in, link, settings, delete', opts, async () => {
   assert.deepEqual(await db.users.signIn({ provider: 'google', sub: 'x' }), { id: g.id, name: 'Gia', avatar: 'pic' });
   assert.equal((await db.users.signIn({ provider: 'discord', sub: '77', name: 'D' })).id, '77');
 
+  assert.equal(await db.users.getSettings(g.id), null);
   await db.users.setSettings(g.id, { app_version: 3.1, newThing: [1, 2] });
-  assert.deepEqual(await db.users.getSettings(g.id), { app_version: 3.1, newThing: [1, 2] });
+  await db.users.setSettings(g.id, { app_version: 3.2 }); // a setting not sent is kept
+  assert.deepEqual(await db.users.getSettings(g.id), { app_version: 3.2, newThing: [1, 2] });
 
   await db.users.remove(g.id);
   assert.equal(await db.users.get(g.id), null);
