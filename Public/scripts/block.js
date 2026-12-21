@@ -10,7 +10,7 @@ class Block {
     this.type = type;
     this.link = link;
 
-    this.size = 40;
+    this.size = CONFIG.noteSize;
 
     this.time = time;
 
@@ -115,8 +115,8 @@ class Block {
         v.x = v.x + width / 2;
         v.y = v.y + height / 2;
 
-        // The hitbox is the cube grown by 18% (bombs: exactly the cube), measured on screen at the note's depth.
-        const half = (this.size / 2) * (this.type == 3 ? 1 : 1.18);
+        // The hitbox is the cube grown by CONFIG.hitboxScale, measured on screen at the note's depth.
+        const half = (this.size / 2) * (this.type == 3 ? CONFIG.bombHitboxScale : CONFIG.hitboxScale);
         let edge = screenPosition(createVector(this.pos.x + half, this.pos.y + half, this.pos.z));
         edge.x = edge.x + width / 2;
         edge.y = edge.y + height / 2;
@@ -208,13 +208,13 @@ class Block {
         }
 
         let minSOffset = 0;
-        let maxSOffset = 8000;
+        let maxSOffset = CONFIG.fullSwingSpeed;
 
         if (mx > leftX && mx < rightX) {
           if (my > downY && my < upY) {
             // A cut counts within 45 degrees either side of the arrow (any way for dots, bombs and chain links).
             const off = this.heading == null ? 0 : Math.abs(((h.heading() - this.heading) % TWO_PI + 3 * PI) % TWO_PI - PI);
-            if (off < PI / 4) {
+            if (off < CONFIG.cutAngleDegrees * Math.PI / 180) {
               this.hit = true;
               let s = map(h.mag(), minSOffset, maxSOffset, 0, 100);
               if (s > 100) { s = 100; }
