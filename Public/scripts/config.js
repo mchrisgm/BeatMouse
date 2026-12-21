@@ -20,6 +20,6 @@ const CONFIG = {
   // Camera
   eyeHeight: 25,            // how far the player's eyes sit above the middle note row (a row is 50)
   // Distance behind the beat line = cameraNear + cameraStep * the Settings slider (0-100)
-  cameraNear: 365,
+  cameraNear: 305,
   cameraStep: 3,
 };
