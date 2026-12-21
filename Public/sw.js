@@ -1,7 +1,7 @@
 // Offline support. The game itself is cached on install; each song file is cached the first
 // time it is downloaded, so songs you have played work without a connection.
 // Bump VERSION when the list below changes, so old caches are dropped.
-const VERSION = 'v18';
+const VERSION = 'v19';
 const APP_CACHE = 'beatmouse-app-' + VERSION;
 const SONG_CACHE = 'beatmouse-songs';
 

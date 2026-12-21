@@ -1,5 +1,4 @@
 const KEEP_PER_BOARD = 100;
-const MAX_POINTS_PER_NOTE = 130 * 8; // best cut (100 swing + 30 accuracy) at the 8x combo cap
 
 const { createJsonStore } = require('./jsonstore');
 
@@ -11,6 +10,12 @@ function createScores(opts) {
   async function top(song, difficulty, limit = 10) {
     const boards = await store.read();
     return (boards[key(song, difficulty)] || []).slice(0, limit).map(({ name, score, hit, notes, at }) => ({ name, score, hit, notes, at }));
+  }
+
+  // Same, with player ids, for admins removing a cheated score.
+  async function topWithIds(song, difficulty) {
+    const boards = await store.read();
+    return (boards[key(song, difficulty)] || []).map(({ id, name, score, at }) => ({ id, name, score, at }));
   }
 
   // Keeps each player's best run per song and difficulty.
@@ -28,18 +33,18 @@ function createScores(opts) {
     return { improved: true, best: score };
   }
 
-  return { top, submit, flush: store.flush };
+  // Admin clean-up: drops one player's entry from a board.
+  async function remove(song, difficulty, userId) {
+    const boards = await store.read();
+    const board = boards[key(song, difficulty)] || [];
+    const i = board.findIndex((e) => e.id === userId);
+    if (i < 0) return false;
+    board.splice(i, 1);
+    store.changed();
+    return true;
+  }
+
+  return { top, topWithIds, submit, remove, flush: store.flush };
 }
 
-function validateRun(body) {
-  const { song, difficulty, score, hit, notes } = body || {};
-  const isCount = (n) => Number.isInteger(n) && n >= 0;
-  if (typeof song !== 'string' || typeof difficulty !== 'string') return 'song and difficulty are required';
-  if (!isCount(score) || !isCount(hit) || !isCount(notes)) return 'score, hit and notes must be whole numbers';
-  if (notes > 100000 || hit > notes) return 'hit cannot be more than notes';
-  // shortcut: the client reports its own score, so this only rejects impossible numbers, not cheating.
-  if (score > hit * MAX_POINTS_PER_NOTE) return 'score is higher than possible';
-  return null;
-}
-
-module.exports = { createScores, validateRun };
+module.exports = { createScores };

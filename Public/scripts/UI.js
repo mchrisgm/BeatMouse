@@ -523,13 +523,30 @@ function refreshLeaderboard(force) {
     .catch((e) => console.error(e));
 }
 
-function submitScore() {
-  if (!loggedIn || customSong || scoreSubmitted || !selected_Song) return;
+// The server signs when a run starts, so a score can't be posted for a song nobody played.
+function requestRunTicket(song, difficulty) {
+  return fetch('/api/runs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ song, difficulty }),
+  })
+    .then((res) => res.ok ? res.json() : null)
+    .then((data) => data && data.ticket)
+    .catch(() => null);
+}
+
+// Sends the run log, not the score: the server replays it against the map and works the score out itself.
+async function submitScore() {
+  if (!loggedIn || customSong || scoreSubmitted || !selected_Song || !runTicket) return;
   scoreSubmitted = true;
+  // Notes the song ended on before they passed the beat line count as missed, as the server expects every note.
+  for (const b of beats) if (b.type != 3 && !b.hit && !b.missed) logRun(b.time, RUN_MISS);
+  const ticket = await runTicket;
+  if (!ticket) return console.error('Could not save score: the run was not registered');
   fetch('/api/scores', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ song: selected_Song.name, difficulty: selected_difficulty, score: score, hit: hit, notes: noteCount }),
+    body: JSON.stringify({ ticket, events: runEvents }),
   })
     .then((res) => res.ok ? res.json() : null)
     .then((result) => {

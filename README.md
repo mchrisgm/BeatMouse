@@ -42,7 +42,7 @@ Admins (see `ADMIN_IDS`) can add songs at `/upload.html` by picking a song zip. 
 
 ## Leaderboards
 
-Logged-in players' best score per song and difficulty is saved to `_beatmouse/scores.json` in the songs folder, and the top five show on the Leaderboard panel. Scores are reported by the browser, so the server only rejects impossible numbers. The file is written by a single server process, so run one instance (or move scores to a database first).
+Logged-in players' best score per song and difficulty is saved to `_beatmouse/scores.json` in the songs folder, and the top five show on the Leaderboard panel. The browser never reports a score: when a song starts it gets a signed run ticket, and at the end it sends a log of each note's result. The server replays the log against its own copy of the map (every note once, real note times, at most 130 points, combo rules) and works the score out itself; a run that ends sooner than the song is rejected. Admins can list and delete entries with `/api/admin/scores`. The file is written by a single server process, so run one instance (or move scores to a database first).
 
 Liked songs (the heart on each song row) are saved per Discord account to `_beatmouse/likes.json`; guests keep theirs in the browser, and they move to the account on first login.
 
@@ -53,7 +53,9 @@ Liked songs (the heart on each song row) are saved per Discord account to `_beat
 | `GET /api/songs` | Song list with file revisions and `Info.dat` metadata |
 | `GET /api/songs/:song/files/:file` | One song file, streamed from Dropbox |
 | `GET /api/scores?song=&difficulty=` | Top 10 scores |
-| `POST /api/scores` | Save a run (logged in) |
+| `POST /api/runs` | Start a run: `{song, difficulty}` returns a signed ticket (logged in) |
+| `POST /api/scores` | Save a run: `{ticket, events}`, scored on the server (logged in) |
+| `GET/DELETE /api/admin/scores?song=&difficulty=[&user=]` | List entries with ids / remove one (admin) |
 | `GET /api/me`, `POST /api/logout` | Current user, log out |
 | `GET /login`, `GET /discord` | Discord login and its callback |
 | `PUT /api/songs/:song/files/:file`, `POST /api/songs/refresh` | Upload a song file, re-read the song list (admins) |
