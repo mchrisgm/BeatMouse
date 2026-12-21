@@ -18,7 +18,7 @@ const CONFIG = {
   unitsPerMetre: 100,       // turns a map's note speed (NJS, metres a second) into world units
 
   // Camera
-  eyeHeight: 50,            // how far the player's eyes sit above the middle note row (a row is 50)
+  eyeHeight: 25,            // how far the player's eyes sit above the middle note row (a row is 50)
   // Distance behind the beat line = cameraNear + cameraStep * the Settings slider (0-100)
   cameraNear: 335,
   cameraStep: 3,
