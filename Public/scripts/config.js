@@ -9,7 +9,7 @@ const CONFIG = {
   fullSwingSpeed: 8000,     // swing speed that earns the full 100 swing points
 
   // Timing: how long before and after its beat a note can be cut, in seconds
-  hitEarlySeconds: 0.25,
+  hitEarlySeconds: 0.15,
   hitLateSeconds: 0.25,
 
   // Track
