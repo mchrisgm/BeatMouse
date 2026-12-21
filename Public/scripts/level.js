@@ -78,11 +78,14 @@ function songTime() {
   return Math.max(0, song_audio.time() - latency);
 }
 
-// The run log the server replays to check a score: [note time, points] per note, in the order they happened.
-// Points -1 is a missed note; -2 is a combo break from a bomb or a wall (with the song time instead).
+// The run log the server replays to check a score, one entry per note in the order they happened:
+// [note time, points, cut time, u, v, swing heading, swing speed] for a cut (see roundCut in scoring.js),
+// [note time, -1] for a miss, and [song time, -2] for a combo break from a bomb or a wall.
 const RUN_MISS = -1, RUN_BREAK = -2;
-function logRun(time, points) {
-  runEvents.push([Math.round(time * 1e4) / 1e4, points]);
+function logRun(time, points, cut) {
+  const entry = [Math.round(time * 1e4) / 1e4, points];
+  if (cut) entry.push(cut.t, cut.u, cut.v, cut.heading, cut.speed);
+  runEvents.push(entry);
 }
 
 function displayMap() {
@@ -107,7 +110,7 @@ function displayMap() {
       logRun(block.type == 3 ? songTime() : block.time, block.type == 3 ? RUN_BREAK : RUN_MISS);
       continue;
     }
-    if (block.hit && block.type != 3) logRun(block.time, block.score);
+    if (block.hit && block.type != 3) logRun(block.time, block.score, block.cut);
     if (block.score > 0) {
       combo += 1;
       hit += 1;

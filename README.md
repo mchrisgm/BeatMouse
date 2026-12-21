@@ -42,7 +42,7 @@ Admins (see `ADMIN_IDS`) can add songs at `/upload.html` by picking a song zip. 
 
 ## Leaderboards
 
-Logged-in players' best score per song and difficulty is saved to `_beatmouse/scores.json` in the songs folder, and the top five show on the Leaderboard panel. The browser never reports a score: when a song starts it gets a signed run ticket, and at the end it sends a log of each note's result. The server replays the log against its own copy of the map (every note once, real note times, at most 130 points, combo rules) and works the score out itself; a run that ends sooner than the song is rejected. Admins can list and delete entries with `/api/admin/scores`. The file is written by a single server process, so run one instance (or move scores to a database first).
+Logged-in players' best score per song and difficulty is saved to `_beatmouse/scores.json` in the songs folder, and the top five show on the Leaderboard panel. The browser never reports a score: when a song starts it gets a signed run ticket, and at the end it sends a log of each note's result. The server replays the log against its own copy of the map (every note once, real note times, combo rules) and judges each cut again with its own `config.js` (timing window, hitbox, cut angle, points) and works the score out itself; a run that ends sooner than the song is rejected. Admins can list and delete entries with `/api/admin/scores`. The file is written by a single server process, so run one instance (or move scores to a database first).
 
 Liked songs (the heart on each song row) are saved per Discord account to `_beatmouse/likes.json`; guests keep theirs in the browser, and they move to the account on first login.
 

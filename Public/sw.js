@@ -1,7 +1,7 @@
 // Offline support. The game itself is cached on install; each song file is cached the first
 // time it is downloaded, so songs you have played work without a connection.
 // Bump VERSION when the list below changes, so old caches are dropped.
-const VERSION = 'v19';
+const VERSION = 'v20';
 const APP_CACHE = 'beatmouse-app-' + VERSION;
 const SONG_CACHE = 'beatmouse-songs';
 
@@ -17,7 +17,7 @@ const APP_FILES = [
   '/sounds/HitShortRight2.ogg',
   '/assets/mine.obj',
   '/lib/three.min.js',
-  ...['gfx', 'config', 'variables', 'keyregister', 'functions', 'mapformat', 'onesaber', 'level', 'movement', 'sound', 'options', 'environments', 'lights',
+  ...['gfx', 'config', 'variables', 'keyregister', 'functions', 'mapformat', 'scoring', 'onesaber', 'level', 'movement', 'sound', 'options', 'environments', 'lights',
     'UI', 'touch', 'jszip', 'beatsaver', 'requestFiles', 'render', 'stages', 'block', 'obstacle', 'script'].map((name) => `/scripts/${name}.js`),
   'https://cdn.jsdelivr.net/npm/fuse.js@6.6.2/dist/fuse.min.js',
 ];

@@ -191,12 +191,16 @@ test('a good login sets an httpOnly session cookie and /api/me reads it', async 
   assert.equal(forged.user, null);
 });
 
+// A clean downward cut through the middle of a note at time t: 30 accuracy + speed/8000*100 swing points.
+const DOWN = 1.5708;
+const cut = (t, points, speed, { dt = 0.01, u = 0, v = 0, heading = DOWN } = {}) => [t, points, t + dt, u, v, heading, speed];
+
 // A ticket as if the run had started `ago` seconds back.
 const ticketFor = (id, ago, song = 'Lone_Digger', difficulty = 'Expert') =>
   jwt.sign({ song, difficulty, iat: Math.floor(Date.now() / 1000) - ago }, SECRET, { subject: id, expiresIn: '3h', audience: 'run' });
 
 test('scores are worked out on the server from a ticketed run log and keep each player best', async () => {
-  const events = [[0, 100], [0.48, 110], [240, -1]]; // 100 + 110*2, then a miss
+  const events = [cut(0, 100, 5600), cut(0.48, 110, 6400), [240, -1]]; // 100 + 110*2, then a miss
   const run = { ticket: ticketFor('7', 300), events };
   assert.equal((await post('/api/scores', run)).status, 401);
   assert.equal((await post('/api/runs', { song: 'Lone_Digger', difficulty: 'Expert' })).status, 401);
@@ -215,9 +219,9 @@ test('scores are worked out on the server from a ticketed run log and keep each 
 
   // The browser's score is ignored even if sent.
   assert.deepEqual(await (await post('/api/scores', { ...run, score: 999999 }, me)).json(), { improved: true, best: 320 });
-  assert.deepEqual(await (await post('/api/scores', { ...run, events: [[0, 10], [0.48, 10], [240, -1]] }, me)).json(), { improved: false, best: 320 });
+  assert.deepEqual(await (await post('/api/scores', { ...run, events: [cut(0, 30, 0), cut(0.48, 30, 0), [240, -1]] }, me)).json(), { improved: false, best: 320 });
   // A bomb or wall break resets the combo: 130 + 130 (x1 again) + 130*2.
-  await post('/api/scores', { ticket: ticketFor('8', 300), events: [[0, 130], [0.3, -2], [0.48, 130], [240, 130]] }, cookieFor('8', 'Ben'));
+  await post('/api/scores', { ticket: ticketFor('8', 300), events: [cut(0, 130, 8000), [0.3, -2], cut(0.48, 130, 8000), cut(240, 130, 8000)] }, cookieFor('8', 'Ben'));
 
   const board = await (await fetch(`${base}/api/scores?song=Lone_Digger&difficulty=Expert`)).json();
   assert.deepEqual(board.scores.map((s) => [s.name, s.score, s.hit, s.notes]), [['Ben', 520, 3, 3], ['Ana', 320, 2, 3]]);
@@ -231,7 +235,7 @@ test('scores are worked out on the server from a ticketed run log and keep each 
   const del = (user) => fetch(`${base}/api/admin/scores?song=Lone_Digger&difficulty=Expert&user=${user}`, { method: 'DELETE', headers: { cookie: admin } });
   assert.equal((await del('8')).status, 200);
   assert.equal((await del('8')).status, 404);
-  await post('/api/scores', { ticket: ticketFor('8', 300), events: [[0, 130], [0.3, -2], [0.48, 130], [240, 130]] }, cookieFor('8', 'Ben'));
+  await post('/api/scores', { ticket: ticketFor('8', 300), events: [cut(0, 130, 8000), [0.3, -2], cut(0.48, 130, 8000), cut(240, 130, 8000)] }, cookieFor('8', 'Ben'));
 
   await scores.flush();
   const saved = JSON.parse(dbx.files.get('/_beatmouse/scores.json'));
@@ -350,18 +354,24 @@ test('login returns to a page on this site and nowhere else', async () => {
   for (const bad of ['//evil.example', '/\\evil.example', 'https://evil.example', '/ x']) assert.equal(await back(bad), '/');
 });
 
-test('a run log must cover every note once, with real note times and possible points', () => {
-  const notes = [{ t: 0, link: false }, { t: 0.48, link: true }, { t: 240, link: false }];
-  assert.deepEqual(replay(notes, [[0, 100], [0.48, 20], [240, 130]]), { score: 100 + 40 + 390, hit: 3, notes: 3 });
-  assert.deepEqual(replay(notes, [[0, 0], [0.48, 0], [240, -1]]), { score: 0, hit: 0, notes: 3 });
-  for (const bad of [
-    [[0, 100], [0.48, 20]], // incomplete
-    [[0, 100], [0.48, 20], [240, -1], [240, 50]], // note twice
-    [[0, 100], [0.5, 20], [240, -1]], // wrong time
-    [[0, 131], [0.48, 20], [240, -1]], // too many points
-    [[0, 100], [0.48, 110], [240, -1]], // links score 20
-    [[240, 100], [0, 130], [0.48, 20]], // misses moved first to keep the combo
-    [[0, 1.5], [0.48, 20], [240, -1]],
-    'nope',
-  ]) assert.ok(replay(notes, bad).error, JSON.stringify(bad));
+test('a run log must cover every note once, and each cut is judged again with the server settings', () => {
+  const notes = [{ t: 0, link: false, heading: DOWN }, { t: 0.48, link: true, heading: null }, { t: 240, link: false, heading: DOWN }];
+  assert.deepEqual(replay(notes, [cut(0, 100, 5600), cut(0.48, 20, 0, { heading: 0 }), cut(240, 130, 9000)]), { score: 100 + 40 + 390, hit: 3, notes: 3 });
+  assert.deepEqual(replay(notes, [cut(0, 0, 0, { u: 1.3 }), [0.48, -1], [240, -1]]), { score: 0, hit: 0, notes: 3 });
+  const rest = [cut(0.48, 20, 0), [240, -1]];
+  for (const [why, bad] of [
+    ['incomplete', [cut(0, 100, 5600), cut(0.48, 20, 0)]],
+    ['note twice', [cut(0, 100, 5600), ...rest, [240, -1]]],
+    ['not a note time', [cut(0, 100, 5600), cut(0.5, 20, 0), [240, -1]]],
+    ['misses moved first to keep the combo', [[240, -1], cut(0, 130, 8000), cut(0.48, 20, 0)]],
+    ['wrong points', [cut(0, 130, 5600), ...rest]],
+    ['link not 20', [cut(0, 100, 5600), cut(0.48, 110, 0), [240, -1]]],
+    ['bigger hitbox', [cut(0, 100, 5600, { u: 2 }), ...rest]],
+    ['cut too late', [cut(0, 100, 5600, { dt: 0.3 }), ...rest]],
+    ['cut too early', [cut(0, 100, 5600, { dt: -0.2 }), ...rest]],
+    ['wrong direction', [cut(0, 100, 5600, { heading: 0 }), ...rest]],
+    ['cut data missing', [[0, 100], ...rest]],
+    ['not numbers', [[0, 100, 'x', 0, 0, DOWN, 1], ...rest]],
+    ['not a list', 'nope'],
+  ]) assert.ok(replay(notes, bad).error, why);
 });

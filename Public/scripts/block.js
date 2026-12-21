@@ -1,7 +1,3 @@
-// Screen headings (y points down) of each cut direction: 0 up, 1 down, 2 left, 3 right, 4 up-left, 5 up-right,
-// 6 down-left, 7 down-right. 8 (dot) has none.
-const CUT_HEADINGS = [-Math.PI / 2, Math.PI / 2, Math.PI, 0, -3 * Math.PI / 4, -Math.PI / 4, 3 * Math.PI / 4, Math.PI / 4];
-
 class Block {
 
   // time is in seconds; x and y are lanes and rows (fractions allowed); angle is the map's extra
@@ -39,9 +35,7 @@ class Block {
     this.missed = false;
     this.score = 0;
 
-    // Counter-clockwise on screen is a smaller heading, since y points down.
-    const turn = (angle || 0) * Math.PI / 180;
-    this.heading = this.cutDirection in CUT_HEADINGS ? CUT_HEADINGS[this.cutDirection] - turn : null;
+    this.heading = noteHeading(this.cutDirection, angle);
     // The arrow mesh points up at rotation 0, and rotateZ turns it clockwise on screen.
     this.rotation = this.heading == null ? 0 : this.heading + Math.PI / 2;
   }
@@ -125,114 +119,35 @@ class Block {
         // 1080 px tall screen, so the same swing scores the same on a phone and a monitor.
         let h = createVector(100 * (blade.x - blade.px), 100 * (blade.y - blade.py)).mult((1000 / 60 / Math.max(deltaTime, 1)) * (1080 / height));
 
-        let projectionSizeX = edge.x - v.x;
-        let projectionSizeY = edge.y - v.y;
-
-        let rightX = v.x + projectionSizeX;
-        let leftX = v.x - projectionSizeX;
-        let centerX = (leftX + rightX) / 2;
-
-        let upY = v.y + projectionSizeY;
-        let downY = v.y - projectionSizeY;
-        let centerY = (downY + upY) / 2;
+        let projectionSizeX = Math.abs(edge.x - v.x);
+        let projectionSizeY = Math.abs(edge.y - v.y);
 
         // A fast swipe can jump over the box between two frames, so test the whole segment.
         let swipe = swipePointInBox(blade.px, blade.py, blade.x, blade.y,
-          Math.min(leftX, rightX), Math.max(leftX, rightX), Math.min(downY, upY), Math.max(downY, upY));
+          v.x - projectionSizeX, v.x + projectionSizeX, v.y - projectionSizeY, v.y + projectionSizeY);
         let mx = swipe.x, my = swipe.y;
 
-        function slicePoint(cut) {
-          let point = 0;
-          switch (cut) {
-            case 0:
-              if (mx > centerX) {
-                point = map(mx, centerX, rightX, 30, 0);
-              } else {
-                point = map(mx, centerX, leftX, 30, 0);
-              }
-              break;
-            case 1:
-              if (mx > centerX) {
-                point = map(mx, centerX, rightX, 30, 0);
-              } else {
-                point = map(mx, centerX, leftX, 30, 0);
-              }
-              break;
-            case 2:
-              if (my > centerY) {
-                point = map(my, centerY, upY, 30, 0);
-              } else {
-                point = map(my, centerY, downY, 30, 0);
-              }
-              break;
-            case 3:
-              if (my > centerY) {
-                point = map(my, centerY, upY, 30, 0);
-              } else {
-                point = map(my, centerY, downY, 30, 0);
-              }
-              break;
-            case 4:
-              if (mx < rightX && my > (centerY + downY) / 2) {
-                point = map(mx, rightX, centerX, 30, 0);
-              } else {
-                point = map(my, downY, centerY, 30, 0);
-              }
-              break;
-            case 5:
-              if (mx > leftX / 2 && my > (centerY + downY) / 2) {
-                point = map(mx, leftX, centerX, 30, 0);
-              } else {
-                point = map(my, downY, centerY, 30, 0);
-              }
-              break;
-            case 6:
-              if (mx < rightX / 2 && my < (centerY + upY) / 2) {
-                point = map(mx, rightX, centerX, 30, 0);
-              } else {
-                point = map(my, upY, centerY, 30, 0);
-              }
-              break;
-            case 7:
-              if (mx > leftX && my < (centerY + upY) / 2) {
-                point = map(mx, leftX, centerX, 30, 0);
-              } else {
-                point = map(my, upY, centerY, 30, 0);
-              }
-              break;
-          }
-
-          point = Math.abs(point);
-          if (point > 30) { point = 30; }
-          return point;
-        }
-
-        let minSOffset = 0;
-        let maxSOffset = CONFIG.fullSwingSpeed;
-
-        if (mx > leftX && mx < rightX) {
-          if (my > downY && my < upY) {
-            // A cut counts within 45 degrees either side of the arrow (any way for dots, bombs and chain links).
-            const off = this.heading == null ? 0 : Math.abs(((h.heading() - this.heading) % TWO_PI + 3 * PI) % TWO_PI - PI);
-            if (off < CONFIG.cutAngleDegrees * Math.PI / 180) {
+        if (mx > v.x - projectionSizeX && mx < v.x + projectionSizeX && my > v.y - projectionSizeY && my < v.y + projectionSizeY) {
+          if (this.type == 3) {
+            this.hit = true;
+            playSlice();
+          } else {
+            // Judged by scoring.js, as the server will judge it from the run log.
+            const cut = roundCut({ t: songTime(), u: (mx - v.x) / projectionSizeX * CONFIG.hitboxScale,
+              v: (my - v.y) / projectionSizeY * CONFIG.hitboxScale, heading: h.heading(), speed: h.mag() });
+            const points = judgeCut({ t: this.time, heading: this.heading, link: this.link }, cut, CONFIG);
+            if (points != null) {
               this.hit = true;
-              let s = map(h.mag(), minSOffset, maxSOffset, 0, 100);
-              if (s > 100) { s = 100; }
-              this.score = s + slicePoint(this.cutDirection);
+              this.cut = cut;
+              this.score = points;
               playSlice();
             }
           }
         }
 
         if (this.type != 3 && this.hit) {
-          if (this.score > 130) {
-            this.score = 130;
-          }
-          if (this.link) this.score = 20; // links score a flat amount, as in the original game
-          this.score = Math.floor(this.score);
-
           const [r, g, b] = this.color.levels;
-          showPopup(this.score, centerX, centerY, `rgb(${r}, ${g}, ${b})`, false);
+          showPopup(this.score, v.x, v.y, `rgb(${r}, ${g}, ${b})`, false);
         }
 
       }

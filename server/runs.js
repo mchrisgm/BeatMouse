@@ -3,9 +3,9 @@
 // against its own copy of the map and works the score out itself.
 const jwt = require('jsonwebtoken');
 const { readInfo, readBeatmap, mapTimer, scoringNotes } = require('../Public/scripts/mapformat.js');
+const { judgeCut, noteHeading } = require('../Public/scripts/scoring.js');
+const { CONFIG } = require('../Public/scripts/config.js');
 
-const MAX_POINTS = 130; // 100 swing + 30 accuracy
-const LINK_POINTS = 20;
 const MAX_COMBO_MULTIPLIER = 8;
 const MISS = -1, BREAK = -2;
 const SAME_NOTE = 1e-3; // the log rounds times to 0.1 ms
@@ -39,7 +39,7 @@ function createRuns({ catalog, dbx, secret, log }) {
     if (!diff) return null;
     const mapData = readBeatmap(await download(songName, diff.file));
     const audioData = info.audioDataFilename ? await download(songName, info.audioDataFilename).catch(() => null) : null;
-    const notes = scoringNotes(mapData, mapTimer(info.bpm, mapData.bpmEvents, audioData)).map((n) => ({ t: n.t, link: n.link }));
+    const notes = scoringNotes(mapData, mapTimer(info.bpm, mapData.bpmEvents, audioData)).map((n) => ({ t: n.t, link: n.link, heading: n.link ? null : noteHeading(n.d, n.a) }));
     const files = [infoName, diff.file, info.audioDataFilename].filter(Boolean);
     const result = { files, revs: revsOf(files), notes };
     if (charts.size > 200) charts.clear();
@@ -76,25 +76,31 @@ function createRuns({ catalog, dbx, secret, log }) {
   return { start, check };
 }
 
-// Replays a run log. Every note must show up exactly once, as a cut (points 0-130) or a miss (-1);
-// -2 is a combo break from a bomb or a wall. Returns { error } or { score, hit, notes }.
-function replay(notes, events) {
+// Replays a run log. Every note must show up exactly once, as a cut or a miss ([time, -1]); [time, -2] is
+// a combo break from a bomb or a wall. A cut [time, points, cutTime, u, v, heading, speed] is judged again
+// with the server's CONFIG (timing window, hitbox, cut angle, points), so a run played with edited
+// settings fails. Returns { error } or { score, hit, notes }.
+function replay(notes, events, config = CONFIG) {
   if (!Array.isArray(events) || events.length > notes.length * 2 + 1000) return { error: 'Bad run log' };
   const used = new Uint8Array(notes.length);
   let score = 0, hit = 0, combo = 0, latest = -Infinity, seen = 0;
   for (const e of events) {
-    if (!Array.isArray(e) || e.length !== 2 || !Number.isFinite(e[0]) || !Number.isInteger(e[1])) return { error: 'Bad run log' };
+    if (!Array.isArray(e) || !e.every(Number.isFinite) || !Number.isInteger(e[1])) return { error: 'Bad run log' };
     const [t, points] = e;
-    if (points === BREAK) { combo = 0; continue; }
-    if (points < MISS || points > MAX_POINTS) return { error: 'Bad run log' };
+    if (points === BREAK && e.length === 2) { combo = 0; continue; }
+    const isMiss = points === MISS && e.length === 2;
+    if (!isMiss && (points < 0 || e.length !== 7)) return { error: 'Bad run log' };
     const i = closestUnused(notes, used, t);
     if (i < 0) return { error: 'Run log does not match the map' };
     if (t < latest - ORDER_SLACK) return { error: 'Run log is out of order' };
     latest = Math.max(latest, t);
     used[i] = 1;
     seen++;
-    if (points === MISS) { combo = 0; continue; }
-    if (notes[i].link && points !== 0 && points !== LINK_POINTS) return { error: 'Bad run log' };
+    if (isMiss) { combo = 0; continue; }
+    const [, , cutTime, u, v, heading, speed] = e;
+    const judged = judgeCut(notes[i], { t: cutTime, u, v, heading, speed }, config);
+    if (judged === null) return { error: 'A cut in the run log is outside the hitbox, timing window or cut angle' };
+    if (judged !== points) return { error: 'A cut in the run log scored the wrong points' };
     if (points === 0) continue; // a cut too weak to score: no points, combo kept
     combo++;
     hit++;

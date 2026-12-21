@@ -23,3 +23,6 @@ const CONFIG = {
   cameraNear: 305,
   cameraStep: 3,
 };
+
+// The server reads this file too, to judge cuts with the real numbers.
+if (typeof module != 'undefined') module.exports = { CONFIG };
