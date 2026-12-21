@@ -399,6 +399,22 @@ test('likes need a login, are kept per player and saved', async () => {
   assert.deepEqual(JSON.parse(dbx.files.get('/_beatmouse/likes.json')), { 5: ['Other'] });
 });
 
+test('settings need a login, follow the player and keep keys added later', async () => {
+  const put = (settings, cookie) => fetch(`${base}/api/settings`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
+    body: JSON.stringify({ settings }),
+  });
+  const get = (cookie) => fetch(`${base}/api/settings`, { headers: { cookie } }).then((r) => r.json());
+  assert.equal((await fetch(`${base}/api/settings`)).status, 401);
+  const a = cookieFor('5');
+  assert.deepEqual(await get(a), { settings: null });
+  assert.equal((await put([1], a)).status, 400);
+  assert.equal((await put({ app_version: 3.1, stage: { value: 'neon' }, someFutureSetting: true }, a)).status, 204);
+  assert.deepEqual((await get(a)).settings, { app_version: 3.1, stage: { value: 'neon' }, someFutureSetting: true });
+  assert.deepEqual(await get(cookieFor('6')), { settings: null });
+});
+
 test('sends security headers', async () => {
   const res = await fetch(`${base}/`);
   assert.equal(res.status, 200);

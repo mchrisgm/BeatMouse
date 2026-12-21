@@ -5,6 +5,7 @@ const { createJsonStore } = require('./jsonstore');
 //   links:   { "google:<sub>": userId }   one entry per provider identity
 //   users:   { [userId]: { name, avatar, providers, created } }
 //   revoked: { [userId]: unixSeconds }     sessions issued before this are refused (account deleted)
+//   settings: { [userId]: {...} }          the game's options, so they follow the player across devices
 // Only a display name and avatar are kept: no emails, no provider tokens.
 function createUsers(opts) {
   const store = createJsonStore({ ...opts, label: 'accounts' });
@@ -14,6 +15,7 @@ function createUsers(opts) {
     data.links ||= {};
     data.users ||= {};
     data.revoked ||= {};
+    data.settings ||= {};
     return data;
   }
 
@@ -50,11 +52,19 @@ function createUsers(opts) {
     const data = await load();
     for (const [link, owner] of Object.entries(data.links)) if (owner === id) delete data.links[link];
     delete data.users[id];
+    delete data.settings[id];
     data.revoked[id] = Math.floor(Date.now() / 1000);
     store.changed();
   }
 
-  return { signIn, get, isRevoked, remove, flush: store.flush };
+  const getSettings = async (id) => (await load()).settings[id] || null;
+  async function setSettings(id, settings) {
+    const all = (await load()).settings;
+    all[id] = { ...all[id], ...settings };
+    store.changed();
+  }
+
+  return { signIn, get, isRevoked, remove, getSettings, setSettings, flush: store.flush };
 }
 
 module.exports = { createUsers };

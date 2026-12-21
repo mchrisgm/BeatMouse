@@ -26,6 +26,7 @@ Put these in a `.env` file in the project root (it is git-ignored):
 | `SONG_REFRESH_MINUTES` | How often to re-read the song list from Dropbox (optional, default `5`, `0` turns it off) |
 | `CLIENT_ID`, `CLIENT_SECRET`, `REDIRECT_URI` | Discord OAuth2 application. `REDIRECT_URI` is `https://<your host>/discord` and must also be added under Redirects in the Discord developer portal |
 | `JWTPASS` | Long random secret used to sign login sessions. Changing it logs everyone out |
+| `DATABASE_URL` | Postgres connection string for scores, likes, accounts and settings (Replit's built-in database sets it). Without it they are saved as JSON files in Dropbox, which is only safe with one server process |
 | `ADMIN_IDS` | Comma-separated Discord user IDs allowed to upload songs (optional) |
 | `BASE_URL` | This site's address, e.g. `https://beatmousegame.replit.app` (optional when `REDIRECT_URI` is set, which it is taken from) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google login (optional). Google Cloud console, Credentials, OAuth client "Web application", redirect URI `<BASE_URL>/auth/google/callback` |
@@ -33,7 +34,7 @@ Put these in a `.env` file in the project root (it is git-ignored):
 
 Login, leaderboards and uploads need `JWTPASS` plus at least one login (Discord, Google or Apple). Each login shows up in the menu once its variables are set. When the site is `https`, cookies are marked `Secure`.
 
-Accounts are kept in `_beatmouse/users.json` in Dropbox: a display name, avatar and which logins point at the account. No emails or provider tokens are stored. Discord accounts keep their Discord id, so old scores and `ADMIN_IDS` still match. Players can delete their account in Settings, which removes their logins, likes and leaderboard entries and ends every session.
+Accounts are kept in the database (or `_beatmouse/users.json` without one): a display name, avatar and which logins point at the account. No emails or provider tokens are stored. Discord accounts keep their Discord id, so old scores and `ADMIN_IDS` still match. Players can delete their account in Settings, which removes their logins, likes and leaderboard entries and ends every session.
 
 ## Songs
 
@@ -47,9 +48,13 @@ Admins (see `ADMIN_IDS`) can add songs at `/upload.html` by picking a song zip. 
 
 ## Leaderboards
 
-Logged-in players' best score per song and difficulty is saved to `_beatmouse/scores.json` in the songs folder, and the top five show on the Leaderboard panel. The browser never reports a score: when a song starts it gets a signed run ticket, and at the end it sends a log of each note's result. The server replays the log against its own copy of the map (every note once, real note times, combo rules) and judges each cut again with its own `config.js` (timing window, hitbox, cut angle, points) and works the score out itself; a run that ends sooner than the song is rejected. Admins can list and delete entries with `/api/admin/scores`. The file is written by a single server process, so run one instance (or move scores to a database first).
+Logged-in players' best score per song and difficulty is saved in the database, and the top five show on the Leaderboard panel. The browser never reports a score: when a song starts it gets a signed run ticket, and at the end it sends a log of each note's result. The server replays the log against its own copy of the map (every note once, real note times, combo rules) and judges each cut again with its own `config.js` (timing window, hitbox, cut angle, points) and works the score out itself; a run that ends sooner than the song is rejected. Admins can list and delete entries with `/api/admin/scores`.
 
-Liked songs (the heart on each song row) are saved per Discord account to `_beatmouse/likes.json`; guests keep theirs in the browser, and they move to the account on first login.
+Logged-in players' settings are saved to their account too, so they follow them to every device. They are stored one row per setting (`settings`: user_id, setting, value), so new settings need no server or schema change.
+
+On its first start with `DATABASE_URL` set, the server copies the old `_beatmouse/scores.json`, `likes.json` and `users.json` from Dropbox into the database once. The files are left in Dropbox as a backup.
+
+Liked songs (the heart on each song row) are saved per account in the database; guests keep theirs in the browser, and they move to the account on first login.
 
 ## API
 

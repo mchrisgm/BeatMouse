@@ -20,7 +20,8 @@
     "express-rate-limit": "^8.7.6",
     "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.2",
-    "mime": "^2.5.2"
+    "mime": "^2.5.2",
+    "pg": "^8.23.1"
   },
   "engines": {
     "node": ">=22"
