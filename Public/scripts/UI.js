@@ -156,7 +156,7 @@ async function loadLikes() {
     if (!res.ok) throw new Error('Could not load likes (' + res.status + ')');
     likedSongs = new Set((await res.json()).likes);
     // Songs liked before logging in move to the account.
-    const moving = guest.filter((name) => !likedSongs.has(name) && songs.some((s) => s.name == name));
+    const moving = guest.filter((name) => !likedSongs.has(name) && (name.startsWith(BEATSAVER_LIKE) || songs.some((s) => s.name == name)));
     await Promise.all(moving.map((name) => saveLike(name, true).then(() => likedSongs.add(name))));
     localStorage.removeItem(GUEST_LIKES_KEY);
   } catch (e) {
@@ -187,7 +187,7 @@ function albumNames() {
 
 function songsInView() {
   const view = options.song_View;
-  if (view == 'liked') return songs.filter((s) => likedSongs.has(s.name));
+  if (view == 'liked') return songs.filter((s) => likedSongs.has(s.name)).concat(likedBeatsaverMaps());
   if (view == 'daily') return songs.length ? [dailySong(songs)] : [];
   if (view.startsWith('album:')) return songs.filter((s) => s.album == view.slice(6));
   return songs;
@@ -255,66 +255,72 @@ function renderSongViews() {
 
 const HEART_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.4C1.5 7.8 3.6 4.5 7 4.5c2 0 3.6 1.1 5 3 1.4-1.9 3-3 5-3 3.4 0 5.5 3.3 4.3 6.6-1.8 4.8-9.3 9.4-9.3 9.4z"/></svg>';
 
-let fuse = null;
-let fuseSongs = null;
-
 function filteredSongs() {
   const inView = songsInView();
   const query = $('song-search').value.trim();
   if (!query) return inView.slice().sort(byTitle);
-  if (fuseSongs !== songs) {
-    fuse = new Fuse(songs, { keys: ['name', 'meta.title', 'meta.artist'] });
-    fuseSongs = songs;
-  }
-  const allowed = new Set(inView);
-  return fuse.search(query).map((r) => r.item).filter((s) => allowed.has(s));
+  return new Fuse(inView, { keys: ['name', 'meta.title', 'meta.artist'] }).search(query).map((r) => r.item);
+}
+
+// One row of the song list: a Dropbox song or a BeatSaver map, with its heart.
+function songRow(song) {
+  const fromBeatsaver = Boolean(song.zipUrl);
+  const li = document.createElement('li');
+  li.className = 'song-row';
+  const button = textEl('button', 'song-pick', songTitle(song));
+  if (song.converted) button.append(convertedBadge());
+  if (song.meta && song.meta.artist) button.append(textEl('span', 'muted', song.meta.artist));
+  if (fromBeatsaver) button.append(textEl('span', 'muted mapper', (song.mapper ? 'Mapped by ' + song.mapper + ' on' : 'On') + ' BeatSaver'));
+  const picked = fromBeatsaver ? customSong && beatsaver.selected && beatsaver.selected.id == song.id : !customSong && selected_Song == song;
+  button.setAttribute('aria-pressed', String(Boolean(picked)));
+  button.addEventListener('click', async () => {
+    if (loading || downloadingSong) return;
+    if (fromBeatsaver) {
+      await playBeatsaverMap(song);
+      renderSongList();
+      return;
+    }
+    selected_Song = song;
+    options['song_Name'] = song.name;
+    saveOptions();
+    renderSongList();
+    await loadSong(song);
+  });
+
+  const heart = document.createElement('button');
+  heart.className = 'like-button';
+  heart.innerHTML = HEART_SVG;
+  heart.setAttribute('aria-pressed', String(likedSongs.has(song.name)));
+  heart.setAttribute('aria-label', 'Like ' + songTitle(song));
+  heart.addEventListener('click', () => toggleLike(song));
+
+  li.append(button, heart);
+  return li;
 }
 
 function renderSongList() {
   if (options.song_View == 'beatsaver') return renderBeatsaverList();
   if (options.song_View == 'beatsage') return renderBeatsageList();
+  const likedView = options.song_View == 'liked';
+  if (likedView && !beatsaverLiked.error) loadLikedBeatsaverMaps(); // renders again when they arrive
   const list = $('song-list');
-  list.replaceChildren();
-  for (const song of filteredSongs()) {
+  list.replaceChildren(...filteredSongs().map(songRow));
+  if (likedView && (beatsaverLiked.loading || beatsaverLiked.error)) {
     const li = document.createElement('li');
-    li.className = 'song-row';
-    const button = document.createElement('button');
-    button.className = 'song-pick';
-    button.textContent = songTitle(song);
-    if (song.meta && song.meta.artist) {
-      const artist = document.createElement('span');
-      artist.className = 'muted';
-      artist.textContent = song.meta.artist;
-      button.append(artist);
-    }
-    button.setAttribute('aria-pressed', String(!customSong && selected_Song == song));
-    button.addEventListener('click', async () => {
-      if (loading || downloadingSong) return;
-      selected_Song = song;
-      options['song_Name'] = song.name;
-      saveOptions();
+    const button = textEl('button', 'btn btn-ghost btn-sm btn-block', beatsaverLiked.loading ? 'Loading BeatSaver songs…' : beatsaverLiked.error);
+    button.disabled = beatsaverLiked.loading;
+    button.addEventListener('click', () => {
+      beatsaverLiked.error = '';
       renderSongList();
-      await loadSong(song);
     });
-
-    const heart = document.createElement('button');
-    heart.className = 'like-button';
-    heart.innerHTML = HEART_SVG;
-    heart.setAttribute('aria-pressed', String(likedSongs.has(song.name)));
-    heart.setAttribute('aria-label', 'Like ' + songTitle(song));
-    heart.addEventListener('click', () => toggleLike(song));
-
-    li.append(button, heart);
+    li.append(button);
     list.append(li);
   }
   if (list.children.length == 0) {
-    const li = document.createElement('li');
-    li.className = 'muted';
-    li.textContent = !songs.length ? 'No songs yet'
-      : $('song-search').value.trim() ? 'No songs match'
-      : options.song_View == 'liked' ? 'No liked songs yet. Tap the heart next to a song to add it here.'
-      : 'No songs here yet';
-    list.append(li);
+    list.append(textEl('li', 'muted', $('song-search').value.trim() ? 'No songs match'
+      : likedView ? 'No liked songs yet. Tap the heart next to a song to add it here.'
+      : !songs.length ? 'No songs yet'
+      : 'No songs here yet'));
   }
 }
 
@@ -333,23 +339,7 @@ function renderBeatsaverList() {
     return;
   }
   const list = $('song-list');
-  list.replaceChildren();
-  for (const map of beatsaver.maps) {
-    const li = document.createElement('li');
-    li.className = 'song-row';
-    const button = textEl('button', 'song-pick', map.title);
-    if (map.converted) button.append(convertedBadge());
-    if (map.artist) button.append(textEl('span', 'muted', map.artist));
-    if (map.mapper) button.append(textEl('span', 'muted mapper', 'Mapped by ' + map.mapper));
-    button.setAttribute('aria-pressed', String(customSong && beatsaver.selected && beatsaver.selected.id == map.id));
-    button.addEventListener('click', async () => {
-      if (loading || downloadingSong) return;
-      await playBeatsaverMap(map);
-      renderSongList();
-    });
-    li.append(button);
-    list.append(li);
-  }
+  list.replaceChildren(...beatsaver.maps.map(songRow));
   const more = beatsaver.page + 1 < beatsaver.pages;
   if (beatsaver.loading || beatsaver.error || more) {
     const li = document.createElement('li');

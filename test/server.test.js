@@ -481,6 +481,9 @@ test('likes need a login, are kept per player and saved', async () => {
   assert.equal((await put('Lone_Digger', 'yes', a)).status, 400);
   assert.equal((await put('Nope', true, a)).status, 400);
   assert.deepEqual((await (await put('Lone_Digger', true, a)).json()).likes, ['Lone_Digger']);
+  assert.equal((await put('beatsaver:nope', true, a)).status, 400);
+  assert.deepEqual((await (await put('beatsaver:25f', true, a)).json()).likes, ['Lone_Digger', 'beatsaver:25f']);
+  await put('beatsaver:25f', false, a);
   await put('Lone_Digger', true, a); // liking twice keeps one entry
   await put('Other', true, a);
   assert.deepEqual((await get(a)).likes, ['Lone_Digger', 'Other']);

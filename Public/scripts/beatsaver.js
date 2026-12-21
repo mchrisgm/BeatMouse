@@ -21,6 +21,12 @@ const beatsaverPages = new Map(); // "query|page" -> promise, so browsing back a
 const beatsaverZips = new Map(); // version hash -> zip blob, the last few played
 let beatsaverRequest = 0;
 
+// Liked maps are saved as "beatsaver:<map id>" only; their details come from BeatSaver when the Liked view opens.
+const BEATSAVER_LIKE = 'beatsaver:';
+const BEATSAVER_IDS_PER_REQUEST = 50; // the API's limit
+const beatsaverKnown = new Map(); // like name -> map, or null when BeatSaver no longer has it
+const beatsaverLiked = { loading: false, error: '' };
+
 function fetchBeatsaverPage(query, page) {
   const key = query + '|' + page;
   if (!beatsaverPages.has(key)) {
@@ -47,15 +53,17 @@ function beatsaverMap(doc) {
   if (!native && !characteristics.includes('Standard')) return null; // 360/90 degree and lightshow-only maps
 
   const meta = doc.metadata || {};
-  return {
+  const map = {
+    name: BEATSAVER_LIKE + doc.id, // name and meta as on Dropbox songs, so both share list rows, search and likes
     id: doc.id,
     hash: version.hash,
     zipUrl: version.downloadURL,
-    title: meta.songName || doc.name || '',
-    artist: meta.songAuthorName || '',
+    meta: { title: meta.songName || doc.name || '', artist: meta.songAuthorName || '' },
     mapper: meta.levelAuthorName || (doc.uploader && doc.uploader.name) || '',
     converted: !native,
   };
+  beatsaverKnown.set(map.name, map);
+  return map;
 }
 
 function isBeatsaverUrl(value) {
@@ -90,6 +98,30 @@ async function loadBeatsaverMaps(query) {
     beatsaver.error = "Couldn't reach BeatSaver. Try again.";
   }
   beatsaver.loading = false;
+  renderSongList();
+}
+
+const likedBeatsaverMaps = () => [...likedSongs].map((name) => beatsaverKnown.get(name)).filter(Boolean);
+
+// Fetches the details of liked maps not seen yet. Does nothing when all are known.
+async function loadLikedBeatsaverMaps() {
+  const missing = [...likedSongs].filter((name) => name.startsWith(BEATSAVER_LIKE) && !beatsaverKnown.has(name));
+  if (!missing.length || beatsaverLiked.loading) return;
+  beatsaverLiked.loading = true;
+  beatsaverLiked.error = '';
+  try {
+    for (let i = 0; i < missing.length; i += BEATSAVER_IDS_PER_REQUEST) {
+      const names = missing.slice(i, i + BEATSAVER_IDS_PER_REQUEST);
+      const res = await fetch(`${BEATSAVER_API}/maps/ids/${names.map((name) => name.slice(BEATSAVER_LIKE.length)).join(',')}`);
+      if (!res.ok) throw new Error('BeatSaver maps failed (' + res.status + ')');
+      Object.values(await res.json()).filter(Boolean).forEach(beatsaverMap);
+      for (const name of names) if (!beatsaverKnown.has(name)) beatsaverKnown.set(name, null);
+    }
+  } catch (e) {
+    console.error(e);
+    beatsaverLiked.error = "Couldn't load your BeatSaver songs. Try again.";
+  }
+  beatsaverLiked.loading = false;
   renderSongList();
 }
 
