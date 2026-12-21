@@ -5,7 +5,8 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "test": "node --test"
+    "test": "node --test",
+    "cap:sync": "cp node_modules/@capacitor/core/dist/capacitor.js Public/lib/capacitor.js && cap sync"
   },
   "keywords": [],
   "author": "MChrisGM",
@@ -25,10 +26,19 @@
     "node": ">=22"
   },
   "devDependencies": {
+    "@capacitor-community/keep-awake": "^9.0.0",
     "@capacitor/android": "^9.2.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/browser": "^9.0.2",
     "@capacitor/cli": "^9.2.0",
     "@capacitor/core": "^9.2.0",
+    "@capacitor/file-transfer": "^3.0.1",
+    "@capacitor/filesystem": "^9.0.0",
     "@capacitor/haptics": "^9.0.0",
-    "@capacitor/ios": "^9.2.0"
+    "@capacitor/ios": "^9.2.0",
+    "@capacitor/local-notifications": "^9.0.1",
+    "@capacitor/screen-orientation": "^9.0.2",
+    "@capacitor/share": "^9.0.2",
+    "capacitor-secure-storage-plugin": "^0.15.0"
   }
 }

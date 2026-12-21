@@ -44,7 +44,14 @@
             <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
           </nav>
           <div class="account">
-            <a id="login-link" class="btn btn-ghost btn-sm" href="/login" hidden>Log in with Discord</a>
+            <details id="login-menu" class="login-menu" hidden>
+              <summary class="btn btn-ghost btn-sm">Log in</summary>
+              <div class="login-options">
+                <button class="btn btn-ghost btn-sm" data-provider="apple" hidden>Continue with Apple</button>
+                <button class="btn btn-ghost btn-sm" data-provider="google" hidden>Continue with Google</button>
+                <button class="btn btn-ghost btn-sm" data-provider="discord" hidden>Continue with Discord</button>
+              </div>
+            </details>
             <span id="account-name" class="account-name" hidden></span>
             <button id="logout-button" class="btn btn-ghost btn-sm" hidden>Log out</button>
           </div>
@@ -69,6 +76,9 @@
               <span class="setting-row"><span>Stage</span></span>
               <select id="stage-select"><option value="auto">Song's choice</option></select>
             </label>
+            <label class="setting setting-check app-only" hidden>
+              <span class="setting-row"><span>Daily challenge reminder (6 PM)</span><input type="checkbox" id="daily-reminder"></span>
+            </label>
             <h3 class="panel-subtitle">How to play</h3>
             <ul class="howto mouse-only">
               <li>Swing the mouse through each block in the arrow's direction.</li>
@@ -78,6 +88,7 @@
               <li>Swipe through each block in the arrow's direction.</li>
               <li>The stick in the corner moves you. The button at the top pauses.</li>
             </ul>
+            <button id="delete-account" class="btn btn-ghost btn-sm btn-danger" hidden>Delete my account</button>
           </section>
 
           <section class="panel panel-songs" data-panel="songs" aria-label="Songs">
@@ -111,6 +122,7 @@
             <h2 id="leaderboard-title" class="panel-title">Leaderboard</h2>
             <ol id="leaderboard-list" class="leaderboard"></ol>
             <p id="leaderboard-empty" class="muted empty"></p>
+            <button id="game-center" class="btn btn-ghost btn-sm btn-block app-only" hidden>Achievements and world ranks</button>
           </section>
         </div>
       </div>
@@ -166,6 +178,7 @@
         </div>
         <p id="results-best" class="muted"></p>
         <div class="button-row">
+          <button id="results-share" class="btn btn-ghost" hidden>Share</button>
           <button id="results-restart" class="btn btn-ghost">Play again</button>
           <button id="results-ok" class="btn btn-primary">Continue</button>
         </div>
@@ -180,8 +193,10 @@
 
   <script src="lib/three.min.js"></script>
   <script src="scripts/gfx.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/fuse.js@6.6.2/dist/fuse.min.js" integrity="sha384-zPE55eyESN+FxCWGEnlNxGyAPJud6IZ6TtJmXb56OFRGhxZPN4akj9rjA3gw5Qqa" crossorigin="anonymous"></script>
+  <script src="lib/fuse.min.js"></script>
+  <script src="lib/capacitor.js"></script>
   <script src="scripts/config.js"></script>
+  <script src="scripts/native.js"></script>
   <script src="scripts/variables.js"></script>
   <script src="scripts/keyregister.js"></script>
   <script src="scripts/functions.js"></script>

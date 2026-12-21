@@ -4,4 +4,6 @@
     <string name="title_activity_main">BeatMouse</string>
     <string name="package_name">com.mchrisgm.beatmouse</string>
     <string name="custom_url_scheme">com.mchrisgm.beatmouse</string>
+    <!-- Play Games project id from the Play Console (Play Games Services, Configuration). "0" = not set up. -->
+    <string name="game_services_project_id" translatable="false">0</string>
 </resources>

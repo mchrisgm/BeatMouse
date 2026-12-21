@@ -2,7 +2,7 @@ const isAudioFile = (file) => file.endsWith(".ogg") || file.endsWith(".egg");
 
 // The rev in the URL lets the browser cache each file version for good.
 const songFileUrl = (song, file) =>
-  `/api/songs/${encodeURIComponent(song.name)}/files/${encodeURIComponent(file)}?rev=${encodeURIComponent((song.revs || {})[file] || "")}`;
+  apiUrl(`/api/songs/${encodeURIComponent(song.name)}/files/${encodeURIComponent(file)}?rev=${encodeURIComponent((song.revs || {})[file] || "")}`);
 
 async function fetchBlob(url) {
   const res = await fetch(url);
@@ -16,26 +16,36 @@ const getSong = async (song) => {
   filesLoaded = 0;
   const files = new Map();
   await Promise.all(names.map(async (file) => {
-    files.set(file, await fetchBlob(songFileUrl(song, file)));
+    files.set(file, await songFile(song, file));
     filesLoaded++;
   }));
   return files;
 };
 
-const getAudio = (song, file) => fetchBlob(songFileUrl(song, file));
+// The app keeps every song file it downloads, so played songs work offline.
+const songFile = (song, file) => (Native ? cachedSongFile(song, file, songFileUrl(song, file)) : fetchBlob(songFileUrl(song, file)));
+const getAudio = songFile;
 
 const getList = async () => {
-  const res = await fetch("/api/songs");
-  if (!res.ok) throw new Error(`Could not load the song list (${res.status})`);
-  return res.json();
+  try {
+    const res = await apiFetch("/api/songs");
+    if (!res.ok) throw new Error(`Could not load the song list (${res.status})`);
+    const list = await res.json();
+    if (Native) localStorage.setItem("songList", JSON.stringify(list));
+    return list;
+  } catch (e) {
+    if (Native) return offlineSongs();
+    throw e;
+  }
 };
 
+// { user, providers } from the server; nobody logged in when it can't be reached.
 const getMe = async () => {
   try {
-    const res = await fetch("/api/me");
-    return res.ok ? (await res.json()).user : null;
+    const res = await apiFetch("/api/me");
+    return res.ok ? await res.json() : {};
   } catch (e) {
-    return null;
+    return {};
   }
 };
 
@@ -50,11 +60,16 @@ const openSongZip = async (blob) => {
   customSong = true;
 };
 
+// A zip picked here, or opened in the app from Files, AirDrop or another app.
+async function playZipBlob(blob) {
+  await openSongZip(blob);
+  beatsaver.selected = null;
+  await loadSong();
+}
+
 document.getElementById("file-selector").addEventListener("change", async () => {
   try {
-    await openSongZip(document.getElementById("file-selector").files[0]);
-    beatsaver.selected = null;
-    await loadSong();
+    await playZipBlob(document.getElementById("file-selector").files[0]);
   } catch (e) {
     console.error("Could not open that song zip", e);
     songError = "That zip can't be read. Pick another one.";

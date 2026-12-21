@@ -3,9 +3,5 @@
   "appName": "BeatMouse",
   "webDir": "Public",
   "backgroundColor": "#0f0f0f",
-  "server": {
-    "url": "https://beatmousegame.replit.app",
-    "allowNavigation": ["discord.com", "*.discord.com"]
-  },
   "ios": { "contentInset": "never" }
 }

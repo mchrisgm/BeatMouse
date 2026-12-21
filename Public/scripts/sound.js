@@ -95,10 +95,3 @@ function playSlice() {
   source.connect(gain).connect(audioCtx.destination);
   source.start();
 }
-
-// Haptic tick on a cut: native Haptics in the Capacitor app (iPhone + Android), web vibration in Android browsers.
-function buzz(heavy) {
-  const haptics = window.Capacitor?.Plugins?.Haptics;
-  if (haptics) haptics.impact({ style: heavy ? 'HEAVY' : 'LIGHT' }).catch(() => {});
-  else if (navigator.vibrate) navigator.vibrate(heavy ? 60 : 15);
-}

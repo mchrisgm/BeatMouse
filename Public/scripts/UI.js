@@ -93,9 +93,20 @@ function initUi() {
     });
   }
 
-  $('logout-button').addEventListener('click', () => {
-    fetch('/api/logout', { method: 'POST' }).finally(() => { window.location.href = '/'; });
+  $('logout-button').addEventListener('click', logout);
+  for (const b of document.querySelectorAll('[data-provider]')) b.addEventListener('click', () => startLogin(b.dataset.provider).catch((e) => console.error(e)));
+  $('delete-account').addEventListener('click', async () => {
+    if (!confirm('Delete your BeatMouse account? Your scores, likes and logins are removed for good.')) return;
+    const res = await apiFetch('/api/me', { method: 'DELETE' }).catch(() => null);
+    if (!res || !res.ok) return alert('Could not delete the account. Try again later.');
+    logout();
   });
+  $('results-share').addEventListener('click', () => shareScore(
+    `I scored ${formatScore(score)} (${$('results-grade').textContent}) on ${songInfo.title} in BeatMouse!`));
+  $('game-center').addEventListener('click', showGameCenter);
+  $('daily-reminder').checked = Boolean(localStorage.getItem('dailyReminder'));
+  $('daily-reminder').addEventListener('change', async (e) => { e.target.checked = await setDailyReminder(e.target.checked); });
+  for (const el of document.querySelectorAll('.app-only')) el.hidden = !IS_APP;
 
   renderAccount();
 }
@@ -111,7 +122,9 @@ function returnMenu() {
 }
 
 function renderAccount() {
-  $('login-link').hidden = loggedIn;
+  $('login-menu').hidden = loggedIn || !loginProviders.length;
+  for (const b of document.querySelectorAll('[data-provider]')) b.hidden = !loginProviders.includes(b.dataset.provider);
+  $('delete-account').hidden = !loggedIn;
   $('account-name').hidden = !loggedIn;
   $('logout-button').hidden = !loggedIn;
   if (loggedIn) $('account-name').textContent = userInfo.name;
@@ -126,7 +139,7 @@ const GUEST_LIKES_KEY = 'likedSongs';
 let likedSongs = new Set();
 
 async function saveLike(name, liked) {
-  const res = await fetch('/api/likes/' + encodeURIComponent(name), {
+  const res = await apiFetch('/api/likes/' + encodeURIComponent(name), {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ liked: liked }),
@@ -139,7 +152,7 @@ async function loadLikes() {
   likedSongs = new Set(guest);
   if (!loggedIn) return;
   try {
-    const res = await fetch('/api/likes');
+    const res = await apiFetch('/api/likes');
     if (!res.ok) throw new Error('Could not load likes (' + res.status + ')');
     likedSongs = new Set((await res.json()).likes);
     // Songs liked before logging in move to the account.
@@ -175,6 +188,7 @@ function albumNames() {
 function songsInView() {
   const view = options.song_View;
   if (view == 'liked') return songs.filter((s) => likedSongs.has(s.name));
+  if (view == 'daily') return songs.length ? [dailySong(songs)] : [];
   if (view.startsWith('album:')) return songs.filter((s) => s.album == view.slice(6));
   return songs;
 }
@@ -190,7 +204,7 @@ function setSongView(view) {
 // The tile row above the search box. Built once the song list has loaded.
 function renderSongViews() {
   const albums = albumNames();
-  if (!['all', 'liked', 'beatsaver'].includes(options.song_View) && !albums.includes(options.song_View.slice(6))) options.song_View = 'all';
+  if (!['all', 'liked', 'daily', 'beatsaver'].includes(options.song_View) && !albums.includes(options.song_View.slice(6))) options.song_View = 'all';
 
   const tile = (view, label, art) => {
     const button = document.createElement('button');
@@ -215,6 +229,7 @@ function renderSongViews() {
   const tiles = [
     tile('all', 'All songs', icon('view-icon-az', '<span>A</span><span>Z</span>')),
     tile('liked', 'Liked', icon('view-icon-heart', HEART_SVG)),
+    tile('daily', 'Daily', icon('view-icon-beatsaver', '<span>' + new Date().getDate() + '</span>')),
     tile('beatsaver', 'BeatSaver', icon('view-icon-beatsaver', '<span>BS</span>')),
   ];
   for (const album of albums) {
@@ -480,6 +495,7 @@ function renderResults() {
   $('results-grade').textContent = gradeFor(accuracy);
   $('results-grade').dataset.grade = gradeFor(accuracy);
   $('results-best').textContent = '';
+  $('results-share').hidden = !canShare();
 }
 
 const gradeFor = (accuracy) => accuracy >= 0.95 ? 'S' : accuracy >= 0.85 ? 'A' : accuracy >= 0.7 ? 'B' : accuracy >= 0.5 ? 'C' : 'D';
@@ -513,7 +529,7 @@ function refreshLeaderboard(force) {
   renderLeaderboard();
   if (!key) return;
   const query = 'song=' + encodeURIComponent(selected_Song.name) + '&difficulty=' + encodeURIComponent(selected_difficulty);
-  fetch('/api/scores?' + query)
+  apiFetch('/api/scores?' + query)
     .then((res) => res.ok ? res.json() : { scores: [] })
     .then((data) => {
       if (leaderboardKey != key) return;
@@ -525,7 +541,7 @@ function refreshLeaderboard(force) {
 
 // The server signs when a run starts, so a score can't be posted for a song nobody played.
 function requestRunTicket(song, difficulty) {
-  return fetch('/api/runs', {
+  return apiFetch('/api/runs', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ song, difficulty }),
@@ -543,7 +559,7 @@ async function submitScore() {
   for (const b of beats) if (b.type != 3 && !b.hit && !b.missed) logRun(b.time, RUN_MISS);
   const ticket = await runTicket;
   if (!ticket) return console.error('Could not save score: the run was not registered');
-  fetch('/api/scores', {
+  apiFetch('/api/scores', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ticket, events: runEvents }),

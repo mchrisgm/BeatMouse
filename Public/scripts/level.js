@@ -68,6 +68,7 @@ function stopMusic() {
   sp = false;
   canvasState = ENDSCREEN;
   submitScore();
+  reportRun({ score, hit, notes: noteCount });
 }
 
 // Where the song is in what the player hears: the audio clock runs ahead of the speakers by the
