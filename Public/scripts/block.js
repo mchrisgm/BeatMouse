@@ -55,8 +55,10 @@ class Block {
     return this.hit || this.missed || cam.centerZ - this.pos.z <= -2000;
   }
 
-  display() {
-    if (this.hit) { return; }
+  // Draws one layer of the note: 0 the cube (a bomb's shell), 1 the glow (a bomb's core), 2 the outline,
+  // 3 the arrow or dot. displayMap draws each layer for every note in turn, so a layer is one draw call.
+  display(pass) {
+    if (this.hit || (this.type == 3 && pass > 1)) { return; }
     // Notes grow in from nothing where they appear (the map's jump distance) instead of popping into view.
     const grow = Math.min(1, Math.max(0, (noteAhead - (BEAT_Z - this.pos.z)) / Math.min(500, noteAhead * 0.3)));
     // Past the beat line notes fade out before they reach the camera, instead of filling the screen.
@@ -71,27 +73,35 @@ class Block {
       rotateY(millis() / 600 + this.time);
       rotateX(millis() / 900);
       scale(s * 1.05);
-      drawMesh(mineModel, [38, 36, 46], { rim: 2.2, emissive: 0.05 });
-      // A red core so mines read as danger from far away.
-      scale(0.45);
-      drawMesh(cubeMesh, [255, 40, 60], { emissive: 1, alpha: 0.9 });
+      if (pass == 0) {
+        drawMesh(mineModel, [38, 36, 46], { rim: 2.2, emissive: 0.05 });
+      } else {
+        // A red core so mines read as danger from far away.
+        scale(0.45);
+        drawMesh(cubeMesh, [255, 40, 60], { emissive: 1, alpha: 0.9 });
+      }
     } else {
       rotateZ(this.rotation);
       // Chain links are flat slivers.
       if (this.link) scale(s, s * 0.4, s); else scale(s);
-      drawMesh(cubeMesh, this.rgb, { candy: true });
-      // The arrow (or dot) is pure white and unlit, slightly in front of the face, with a soft glow behind it.
-      const mark = this.cutDirection == 8 ? dotMesh : arrowMesh;
-      translate(0, 0, 1.01);
-      blendMode(ADD);
-      // The glow rings add up, brightest next to the arrow and fading outwards.
-      const glow = scaled(mixColor(this.rgb, [255, 255, 255], 0.5), 0.17);
-      drawMesh(this.cutDirection == 8 ? dotGlowMesh : arrowGlowMesh, glow, { emissive: 1, fog: 0.7 });
-      blendMode(BLEND);
-      translate(0, 0, 0.02);
-      drawMesh(this.cutDirection == 8 ? dotOutlineMesh : arrowOutlineMesh, [110, 110, 118], { emissive: 1, fog: 0.7 });
-      translate(0, 0, 0.015);
-      drawMesh(mark, [255, 255, 255], { emissive: 1, fog: 0.7 });
+      const dot = this.cutDirection == 8;
+      if (pass == 0) {
+        drawMesh(cubeMesh, this.rgb, { candy: true });
+      } else if (pass == 1) {
+        // The arrow (or dot) is pure white and unlit, slightly in front of the face, with a soft glow behind it.
+        // The glow rings add up, brightest next to the arrow and fading outwards.
+        translate(0, 0, 1.01);
+        blendMode(ADD);
+        const glow = scaled(mixColor(this.rgb, [255, 255, 255], 0.5), 0.17);
+        drawMesh(dot ? dotGlowMesh : arrowGlowMesh, glow, { emissive: 1, fog: 0.7 });
+        blendMode(BLEND);
+      } else if (pass == 2) {
+        translate(0, 0, 1.03);
+        drawMesh(dot ? dotOutlineMesh : arrowOutlineMesh, [110, 110, 118], { emissive: 1, fog: 0.7 });
+      } else {
+        translate(0, 0, 1.045);
+        drawMesh(dot ? dotMesh : arrowMesh, [255, 255, 255], { emissive: 1, fog: 0.7 });
+      }
     }
     pop();
   }

@@ -141,3 +141,24 @@ test('v4 light shows and environment names are read', () => {
   assert.equal(songEnvironmentName(v4, { characteristic: 'Standard', difficulty: 'Hard' }), 'EDMEnvironment');
   assert.equal(songEnvironmentName(v4, null), 'WeaveEnvironment');
 });
+
+test('the three.js drawing layer keeps p5 camera maths and seeded layouts', () => {
+  const g = { addEventListener() {}, innerWidth: 400, innerHeight: 800, performance, document: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../Public/lib/three.min.js'), 'utf8') + ';this.THREE = THREE;', g);
+  const { createCamera, screenPosition, createVector, randomSeed, random } = load('gfx.js', g, 'createCamera, screenPosition, createVector, randomSeed, random');
+  const cam = createCamera();
+  cam.camera(0, 0, 935, 0, 0, 0, 0, 1, 0);
+  cam.perspective(Math.PI / 3, 0.5, 10, 12000);
+  const at = (x, y, z) => { const v = screenPosition(createVector(x, y, z)); return [Math.round(v.x) + 0, Math.round(v.y) + 0]; };
+  assert.deepEqual(at(0, 0, 0), [0, 0]);
+  assert.ok(at(100, 0, 0)[0] > 0 && at(0, 100, 0)[1] > 0, 'x right and y down on screen, like p5');
+  cam.tilt(0.3);
+  cam.tilt(-0.3);
+  assert.deepEqual(at(100, 50, 0), [Math.round(100 / (935 * Math.tan(Math.PI / 6)) * 400), Math.round(50 / (935 * Math.tan(Math.PI / 6)) * 400)]);
+  // p5's LCG: the same seed always gives the same stage layout.
+  randomSeed(7);
+  const first = [random(), random(10, 20)];
+  randomSeed(7);
+  assert.deepEqual([random(), random(10, 20)], first);
+  assert.equal(first[0], ((1664525 * 7 + 1013904223) % 4294967296) / 4294967296);
+});

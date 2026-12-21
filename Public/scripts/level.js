@@ -98,13 +98,14 @@ function displayMap() {
   // Notes are sorted by time, so everything before firstActive is done and the loop
   // can stop at the first note that is still too far away to see.
   while (firstActive < beats.length && beats[firstActive].isDone()) firstActive++;
+  const shown = [];
   for (let i = firstActive; i < beats.length; i++) {
     const block = beats[i];
     block.move(t);
     if (BEAT_Z - block.pos.z >= noteAhead) break;
     if (block.hit || block.missed || cam.centerZ - block.pos.z <= -2000) continue;
 
-    block.display();
+    shown.push(block);
     block.collision();
     if (block.hit && !block.missed) spawnCut(block);
     if (block.missed) {
@@ -116,6 +117,11 @@ function displayMap() {
       hit += 1;
       score = Math.floor(score + block.score * Math.min(combo, 8));
     }
+  }
+
+  // Layer by layer (cubes, glows, outlines, arrows), so each layer of every note is one draw call.
+  for (let pass = 0; pass < 4; pass++) {
+    for (const block of shown) block.display(pass);
   }
 
   for (const obstacle of obstacles) {
