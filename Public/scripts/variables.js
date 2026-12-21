@@ -83,6 +83,8 @@ let combo = 0;
 let score = 0;
 let hit;
 let noteCount;
+let runEvents = [];
+let runTicket = null; // a promise of the server's signed start-of-run ticket, needed to save a score
 let comboMulti = 0;
 
 let intro;

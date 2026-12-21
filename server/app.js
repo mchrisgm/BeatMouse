@@ -7,7 +7,7 @@ const { rateLimit } = require('express-rate-limit');
 const asyncHandler = require('express-async-handler');
 const mime = require('mime');
 const { createAuth } = require('./auth');
-const { validateRun } = require('./scores');
+const { createRuns } = require('./runs');
 const { isSafeSongPath, isUploadableFile } = require('./names');
 
 const limiter = (windowMinutes, limit) =>
@@ -44,6 +44,8 @@ function createApp({ catalog, scores, likes, dbx, oauth, jwtSecret, secureCookie
   const auth = createAuth({ oauth, jwtSecret, secureCookies, adminIds, log });
   app.use(['/login', '/discord'], limiter(15, 30));
   app.use(auth.router);
+
+  const runs = createRuns({ catalog, dbx, secret: jwtSecret, log });
 
   const songsReady = asyncHandler(async (req, res, next) => {
     if (await catalog.whenReady()) return next();
@@ -87,14 +89,33 @@ function createApp({ catalog, scores, likes, dbx, oauth, jwtSecret, secureCookie
     res.json({ scores: await scores.top(song, difficulty) });
   }));
 
-  app.post('/api/scores', limiter(1, 10), auth.requireUser, express.json({ limit: '10kb' }), songsReady, asyncHandler(async (req, res) => {
-    const problem = validateRun(req.body);
-    if (problem) return res.status(400).json({ error: problem });
-    const song = catalog.getSong(req.body.song);
-    if (!song) return res.status(400).json({ error: 'Unknown song' });
-    if (song.meta && !song.meta.difficulties.includes(req.body.difficulty)) return res.status(400).json({ error: 'Unknown difficulty' });
-    const { score, hit, notes, difficulty } = req.body;
-    res.json(await scores.submit({ song: song.name, difficulty, user: req.user, score, hit, notes }));
+  app.post('/api/runs', limiter(1, 20), auth.requireUser, express.json({ limit: '1kb' }), songsReady, asyncHandler(async (req, res) => {
+    const { song, difficulty } = req.body || {};
+    if (typeof song !== 'string' || typeof difficulty !== 'string') return res.status(400).json({ error: 'song and difficulty are required' });
+    const ticket = await runs.start(req.user, song, difficulty);
+    if (!ticket) return res.status(400).json({ error: 'Unknown song or difficulty' });
+    res.json({ ticket });
+  }));
+
+  // The score is worked out here from the run log; the browser's own number is never trusted.
+  app.post('/api/scores', limiter(1, 10), auth.requireUser, express.json({ limit: '300kb' }), songsReady, asyncHandler(async (req, res) => {
+    const run = await runs.check(req.user, req.body && req.body.ticket, req.body && req.body.events);
+    if (run.error) return res.status(400).json({ error: run.error });
+    const { song, difficulty, score, hit, notes } = run;
+    res.json(await scores.submit({ song, difficulty, user: req.user, score, hit, notes }));
+  }));
+
+  app.get('/api/admin/scores', limiter(1, 60), auth.requireAdmin, asyncHandler(async (req, res) => {
+    const { song, difficulty } = req.query;
+    if (typeof song !== 'string' || typeof difficulty !== 'string') return res.status(400).json({ error: 'song and difficulty are required' });
+    res.json({ scores: await scores.topWithIds(song, difficulty) });
+  }));
+
+  app.delete('/api/admin/scores', limiter(1, 60), auth.requireAdmin, asyncHandler(async (req, res) => {
+    const { song, difficulty, user } = req.query;
+    if ([song, difficulty, user].some((v) => typeof v !== 'string')) return res.status(400).json({ error: 'song, difficulty and user are required' });
+    if (!(await scores.remove(song, difficulty, user))) return res.status(404).json({ error: 'No such score' });
+    res.json({ ok: true });
   }));
 
   app.get('/api/likes', limiter(1, 60), auth.requireUser, asyncHandler(async (req, res) => {

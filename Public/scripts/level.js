@@ -32,26 +32,13 @@ function generateNotes() {
   HIT_EARLY = HIT_EARLY_SECONDS * noteSpeed;
   HIT_LATE = HIT_LATE_SECONDS * noteSpeed;
 
-  noteCount = 0;
   beats = [];
   obstacles = [];
-  const notes = [...mapData.notes];
-  for (const chain of mapData.chains) {
-    // The chain's head is a normal note; add it when the map did not list it on its own.
-    const head = notes.find((n) => Math.abs(n.b - chain.b) < 1e-3 && n.x == chain.x && n.y == chain.y && n.c == chain.c);
-    if (!head) notes.push({ b: chain.b, x: chain.x, y: chain.y, c: chain.c, d: chain.d, a: 0 });
-    // Links run from head to tail; the squish factor shortens the path.
-    for (let i = 1; i < chain.sc; i++) {
-      const f = i / (chain.sc - 1);
-      const x = chain.x + (chain.tx - chain.x) * f * chain.s;
-      const y = chain.y + (chain.ty - chain.y) * f * chain.s;
-      beats.push(new Block(seconds(chain.b + (chain.tb - chain.b) * f), x, y, chain.c, 8, 0, true));
-      noteCount += 1;
-    }
-  }
-  for (const n of notes) beats.push(new Block(seconds(n.b), n.x, n.y, n.c, n.d, n.a));
+  runEvents = [];
+  const notes = scoringNotes(mapData, seconds);
+  noteCount = notes.length;
+  for (const n of notes) beats.push(new Block(n.t, n.x, n.y, n.c, n.d, n.a, n.link));
   for (const n of mapData.bombs) beats.push(new Block(seconds(n.b), n.x, n.y, 3, 8, 0));
-  noteCount += notes.length;
   beats.sort((a, b) => a.time - b.time);
   // Light events play in song seconds, so they follow BPM changes like the notes do.
   const lights = parseLightEvents(beatmap).concat(mapData.lightshow ? parseLightEvents(mapData.lightshow) : []);
@@ -91,6 +78,16 @@ function songTime() {
   return Math.max(0, song_audio.time() - latency);
 }
 
+// The run log the server replays to check a score, one entry per note in the order they happened:
+// [note time, points, cut time, u, v, swing heading, swing speed] for a cut (see roundCut in scoring.js),
+// [note time, -1] for a miss, and [song time, -2] for a combo break from a bomb or a wall.
+const RUN_MISS = -1, RUN_BREAK = -2;
+function logRun(time, points, cut) {
+  const entry = [Math.round(time * 1e4) / 1e4, points];
+  if (cut) entry.push(cut.t, cut.u, cut.v, cut.heading, cut.speed);
+  runEvents.push(entry);
+}
+
 function displayMap() {
   comboMulti = Math.min(combo, 8);
   const t = songTime();
@@ -110,8 +107,10 @@ function displayMap() {
     if (block.hit && !block.missed) spawnCut(block);
     if (block.missed) {
       combo = 0;
+      logRun(block.type == 3 ? songTime() : block.time, block.type == 3 ? RUN_BREAK : RUN_MISS);
       continue;
     }
+    if (block.hit && block.type != 3) logRun(block.time, block.score, block.cut);
     if (block.score > 0) {
       combo += 1;
       hit += 1;
@@ -131,6 +130,7 @@ function displayMap() {
     // The blade is the player's body here: moving it into a wall breaks the combo, like walls hurt in VR.
     if (sp && !paused && obstacle.bladeEntered()) {
       combo = 0;
+      logRun(t, RUN_BREAK);
       showPopup("Wall", width / 2, height * 0.7, "rgb(255, 60, 90)", true);
     }
   }
@@ -138,6 +138,7 @@ function displayMap() {
 
 async function startMap() {
   if (downloadingSong) return;
+  runTicket = customSong || !loggedIn || !selected_Song ? null : requestRunTicket(selected_Song.name, selected_difficulty);
   try {
     await loadAudio(selected_Song);
   } catch (e) {

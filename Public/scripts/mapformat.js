@@ -170,6 +170,26 @@ function readRegions(audioData) {
     .map((r) => ({ sb: r.sb, s0: r.si / freq, spb: (r.ei - r.si) / freq / (r.eb - r.sb) }));
 }
 
+// Every note that counts towards the score, with its time in seconds, sorted by time: notes plus chain links.
+// The game and the server's score check both build the note list here, so they always agree.
+function scoringNotes(mapData, seconds) {
+  const notes = [...mapData.notes];
+  const out = [];
+  for (const chain of mapData.chains) {
+    // The chain's head is a normal note; add it when the map did not list it on its own.
+    const head = notes.find((n) => Math.abs(n.b - chain.b) < 1e-3 && n.x == chain.x && n.y == chain.y && n.c == chain.c);
+    if (!head) notes.push({ b: chain.b, x: chain.x, y: chain.y, c: chain.c, d: chain.d, a: 0 });
+    // Links run from head to tail; the squish factor shortens the path.
+    for (let i = 1; i < chain.sc; i++) {
+      const f = i / (chain.sc - 1);
+      out.push({ t: seconds(chain.b + (chain.tb - chain.b) * f), x: chain.x + (chain.tx - chain.x) * f * chain.s,
+        y: chain.y + (chain.ty - chain.y) * f * chain.s, c: chain.c, d: 8, a: 0, link: true });
+    }
+  }
+  for (const n of notes) out.push({ t: seconds(n.b), x: n.x, y: n.y, c: n.c, d: n.d, a: n.a, link: false });
+  return out.sort((a, b) => a.t - b.t);
+}
+
 // Mapping Extensions writes off-grid positions as 1000+ (or -1000-) thousandths of a lane.
 function gridPos(v) {
   if (v >= 1000) return v / 1000 - 1;
@@ -178,5 +198,5 @@ function gridPos(v) {
 }
 
 if (typeof module != 'undefined') {
-  module.exports = { readInfo, readBeatmap, mapTimer, gridPos, difficultyId, PLAYABLE_CHARACTERISTICS };
+  module.exports = { readInfo, readBeatmap, mapTimer, scoringNotes, gridPos, difficultyId, PLAYABLE_CHARACTERISTICS };
 }
