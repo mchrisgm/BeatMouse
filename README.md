@@ -56,7 +56,7 @@ Logged-in players' settings are saved to their account too, so they follow them 
 
 On its first start with `DATABASE_URL` set, the server copies the old `_beatmouse/scores.json`, `likes.json` and `users.json` from Dropbox into the database once. The files are left in Dropbox as a backup.
 
-Liked songs (the heart on each song row) are saved per account in the database; guests keep theirs in the browser, and they move to the account on first login.
+Liked songs (the heart on each song row, BeatSaver maps included) are saved per account in the database; guests keep theirs in the browser, and they move to the account on first login.
 
 ## API
 

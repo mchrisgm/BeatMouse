@@ -171,10 +171,12 @@ function createApp({ catalog, scores, likes, users, dbx, oauth, google, apple, b
     res.json({ likes: await likes.list(req.user.id) });
   }));
 
+  // BeatSaver maps are liked by their map id; the browser loads them from BeatSaver itself.
+  const beatsaverLike = /^beatsaver:[0-9a-f]{1,8}$/;
   app.put('/api/likes/:song', limiter(1, 120), auth.requireUser, express.json({ limit: '1kb' }), songsReady, asyncHandler(async (req, res) => {
     if (typeof req.body.liked !== 'boolean') return res.status(400).json({ error: 'liked must be true or false' });
     // Unliking a song that was since removed is fine; liking one needs it to exist.
-    if (req.body.liked && !catalog.getSong(req.params.song)) return res.status(400).json({ error: 'Unknown song' });
+    if (req.body.liked && !beatsaverLike.test(req.params.song) && !catalog.getSong(req.params.song)) return res.status(400).json({ error: 'Unknown song' });
     res.json({ likes: await likes.set(req.user.id, req.params.song, req.body.liked) });
   }));
 
