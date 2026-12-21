@@ -1,7 +1,7 @@
 // Offline support. The game itself is cached on install; each song file is cached the first
 // time it is downloaded, so songs you have played work without a connection.
 // Bump VERSION when the list below changes, so old caches are dropped.
-const VERSION = 'v21';
+const VERSION = 'v22';
 const APP_CACHE = 'beatmouse-app-' + VERSION;
 const SONG_CACHE = 'beatmouse-songs';
 
@@ -20,7 +20,7 @@ const APP_FILES = [
   '/lib/fuse.min.js',
   '/lib/capacitor.js',
   ...['gfx', 'config', 'variables', 'keyregister', 'functions', 'mapformat', 'scoring', 'onesaber', 'level', 'movement', 'sound', 'options', 'environments', 'lights',
-    'native', 'UI', 'touch', 'jszip', 'beatsaver', 'requestFiles', 'render', 'stages', 'block', 'obstacle', 'script'].map((name) => `/scripts/${name}.js`),
+    'native', 'UI', 'touch', 'jszip', 'beatsaver', 'beatsage', 'requestFiles', 'render', 'stages', 'block', 'obstacle', 'script'].map((name) => `/scripts/${name}.js`),
 ];
 
 self.addEventListener('install', (event) => {

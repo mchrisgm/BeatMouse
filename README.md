@@ -46,6 +46,8 @@ The server reads the song list and each `Info.dat` on startup and every few minu
 
 Admins (see `ADMIN_IDS`) can add songs at `/upload.html` by picking a song zip. Anyone can play a song zip from their own disk with **Custom Song** in the song list; nothing is uploaded for that.
 
+The **Beat Sage** tile maps a player's own audio file with [Beat Sage](https://beatsage.com): the server passes the file on (`/api/beatsage`), the browser fetches the finished one-saber map and keeps the last 20 on the device. Beat Sage has no official API, so it can change without notice, and it asks makers of other clients to [contact them on Discord](https://discord.beatsage.com) first.
+
 ## Leaderboards
 
 Logged-in players' best score per song and difficulty is saved in the database, and the top five show on the Leaderboard panel. The browser never reports a score: when a song starts it gets a signed run ticket, and at the end it sends a log of each note's result. The server replays the log against its own copy of the map (every note once, real note times, combo rules) and judges each cut again with its own `config.js` (timing window, hitbox, cut angle, points) and works the score out itself; a run that ends sooner than the song is rejected. Admins can list and delete entries with `/api/admin/scores`.
@@ -69,6 +71,8 @@ Liked songs (the heart on each song row) are saved per account in the database; 
 | `GET /api/me`, `POST /api/logout` | Current user, log out |
 | `GET /login`, `GET /discord` | Discord login and its callback |
 | `PUT /api/songs/:song/files/:file`, `POST /api/songs/refresh` | Upload a song file, re-read the song list (admins) |
+| `POST /api/beatsage?title=&artist=` | Send an audio file (the body, up to 30 MB) to Beat Sage, returns `{id}` |
+| `GET /api/beatsage/:id` | That map's progress; `DONE` means it can be downloaded |
 | `GET /healthz` | 200 once the song list has loaded |
 
 ## Project layout

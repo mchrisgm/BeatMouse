@@ -484,3 +484,35 @@ test('a run log must cover every note once, and each cut is judged again with th
     ['not a list', 'nope'],
   ]) assert.ok(replay(notes, bad).error, why);
 });
+
+test('Beat Sage: passes the song on, checks progress, and refuses bad input', async () => {
+  const id = 'a'.repeat(32);
+  const calls = [];
+  let reply = () => Response.json({ id });
+  await new Promise((r) => server.close(r));
+  const catalog = { status: () => ({}), whenReady: async () => true };
+  const app = createApp({ catalog, dbx, jwtSecret: SECRET, log: quiet, fetchImpl: async (url, opts) => { calls.push({ url, opts }); return reply(); } });
+  server = app.listen(0);
+  await new Promise((r) => server.once('listening', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+  const send = (query, body) => fetch(`${base}/api/beatsage?${query}`, { method: 'POST', body });
+
+  const made = await send('title=T&artist=A', Buffer.from('audio'));
+  assert.equal(made.status, 201);
+  assert.deepEqual(await made.json(), { id });
+  const form = calls[0].opts.body;
+  assert.equal(calls[0].url, 'https://beatsage.com/beatsaber_custom_level_create');
+  assert.equal(await form.get('audio_file').text(), 'audio');
+  assert.equal(form.get('audio_metadata_title'), 'T');
+  assert.equal(form.get('modes'), 'OneSaber');
+
+  assert.equal((await send('title=T', Buffer.from('audio'))).status, 400);
+  assert.equal((await send('title=T&artist=A')).status, 400);
+  assert.equal(calls.length, 1, 'bad input never reaches Beat Sage');
+  reply = () => new Response('no', { status: 500 });
+  assert.equal((await send('title=T&artist=A', Buffer.from('audio'))).status, 502);
+
+  reply = () => Response.json({ status: 'DONE' });
+  assert.deepEqual(await (await fetch(`${base}/api/beatsage/${id}`)).json(), { status: 'DONE' });
+  assert.equal((await fetch(`${base}/api/beatsage/..%2Fx`)).status, 400);
+});

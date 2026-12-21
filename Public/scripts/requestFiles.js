@@ -49,7 +49,7 @@ const getMe = async () => {
   }
 };
 
-// Reads a Beat Saber song zip (from disk or BeatSaver) into songFiles; nothing is uploaded.
+// Reads a Beat Saber song zip (from disk, BeatSaver or Beat Sage) into songFiles; nothing is uploaded.
 const openSongZip = async (blob) => {
   const zip = await JSZip.loadAsync(blob);
   songFiles = new Map();
@@ -58,6 +58,7 @@ const openSongZip = async (blob) => {
     songFiles.set(entry.name.split("/").pop(), await entry.async("blob"));
   }
   customSong = true;
+  beatsage.selected = null;
 };
 
 // A zip picked here, or opened in the app from Files, AirDrop or another app.

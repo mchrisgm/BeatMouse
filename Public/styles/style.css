@@ -1890,7 +1890,7 @@ body.touch .mouse-only {
 }
 
 /* BeatSaver: custom OneSaber maps, with the mapper credited on each row and on the song card. */
-.view-icon-beatsaver {
+.view-icon-beatsaver, .view-icon-beatsage {
   font-size: 2rem;
   background: linear-gradient(135deg, rgba(255, 45, 85, 0.45), rgba(61, 107, 255, 0.3));
 }
