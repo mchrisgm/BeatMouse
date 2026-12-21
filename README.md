@@ -27,8 +27,13 @@ Put these in a `.env` file in the project root (it is git-ignored):
 | `CLIENT_ID`, `CLIENT_SECRET`, `REDIRECT_URI` | Discord OAuth2 application. `REDIRECT_URI` is `https://<your host>/discord` and must also be added under Redirects in the Discord developer portal |
 | `JWTPASS` | Long random secret used to sign login sessions. Changing it logs everyone out |
 | `ADMIN_IDS` | Comma-separated Discord user IDs allowed to upload songs (optional) |
+| `BASE_URL` | This site's address, e.g. `https://beatmousegame.replit.app` (optional when `REDIRECT_URI` is set, which it is taken from) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google login (optional). Google Cloud console, Credentials, OAuth client "Web application", redirect URI `<BASE_URL>/auth/google/callback` |
+| `APPLE_SERVICES_ID` | Sign in with Apple (optional). Apple Developer, Identifiers, a Services ID with Sign in with Apple on, domain = your host, return URL `<BASE_URL>/auth/apple/callback` |
 
-Login, leaderboards and uploads are switched off until all four Discord/JWT variables are set. When `REDIRECT_URI` is `https`, cookies are marked `Secure`.
+Login, leaderboards and uploads need `JWTPASS` plus at least one login (Discord, Google or Apple). Each login shows up in the menu once its variables are set. When the site is `https`, cookies are marked `Secure`.
+
+Accounts are kept in `_beatmouse/users.json` in Dropbox: a display name, avatar and which logins point at the account. No emails or provider tokens are stored. Discord accounts keep their Discord id, so old scores and `ADMIN_IDS` still match. Players can delete their account in Settings, which removes their logins, likes and leaderboard entries and ends every session.
 
 ## Songs
 
@@ -73,6 +78,22 @@ Liked songs (the heart on each song row) are saved per Discord account to `_beat
 The `Procfile` runs `npm start`, so the app runs as-is on Heroku-style hosts. It can also be imported into Replit. Point the host's health check at `/healthz`. The server trusts one proxy hop for client IPs (used by rate limiting), which matches Heroku, Replit and most PaaS hosts.
 
 Logs are one JSON object per line. CI runs the tests on every pull request.
+
+## Phone apps (Capacitor)
+
+`ios/` and `android/` ship the game files from `Public/` inside the app; only the API (songs, logins, scores) comes from the server, at `API_BASE` in `Public/scripts/native.js`. So a change to the game needs `npm run cap:sync` and a new app build. The Capacitor CLI needs Node 24+.
+
+- iPhone: on a Mac with Xcode, `npm ci && npm run cap:sync && npx cap open ios`, pick your team under Signing, then run on a plugged-in phone. TestFlight/App Store needs the paid Apple developer account.
+- Android: `npm ci && npm run cap:sync && npx cap open android` in Android Studio.
+
+What the app adds over the website: haptics on every cut, screen kept on and orientation held during a song, no status bar, pause when you switch apps, a Share button on the results, "Open in BeatMouse" for song zips from Files, AirDrop or other apps, songs kept on the phone after their first play (they work offline), a Daily challenge reminder at 6 PM (Settings), and Game Center / Google Play Games.
+
+Logins in the app open the system browser and come back through `beatmouse://auth` with a one-time code that only this app's secret can redeem (PKCE). The session token is kept in the iOS Keychain / Android Keystore.
+
+Before release:
+- Game Center: in App Store Connect add the Game Center capability, a leaderboard `beatmouse.best_run` and achievements `beatmouse.first_clear`, `beatmouse.full_combo`, `beatmouse.s_grade`, `beatmouse.ten_songs` (ids in `GAME_IDS`, `Public/scripts/native.js`).
+- Play Games: create the same in the Play Console, put the project id in `android/app/src/main/res/values/strings.xml` (`game_services_project_id`) and the generated ids under `android` in `GAME_IDS`.
+- App Store review wants a privacy policy URL and the account deletion in Settings, which is there.
 
 ## Contributing
 

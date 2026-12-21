@@ -68,7 +68,7 @@ let fpsCounter;
 
 let loggedIn = false;
 
-let loginURL = '/login';
+let loginProviders = [];
 let customSong = false;
 let scoreSubmitted = false;
 let leaderboardKey = null;

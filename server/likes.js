@@ -21,7 +21,14 @@ function createLikes(opts) {
     return all[userId];
   }
 
-  return { list, set, flush: store.flush };
+  async function removeUser(userId) {
+    const all = await store.read();
+    if (!(userId in all)) return;
+    delete all[userId];
+    store.changed();
+  }
+
+  return { list, set, removeUser, flush: store.flush };
 }
 
 module.exports = { createLikes };

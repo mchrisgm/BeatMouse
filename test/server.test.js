@@ -4,11 +4,12 @@ const jwt = require('jsonwebtoken');
 const { createCatalog } = require('../server/catalog');
 const { createScores } = require('../server/scores');
 const { createLikes } = require('../server/likes');
+const { createUsers } = require('../server/users');
 const { createApp } = require('../server/app');
 const { replay } = require('../server/runs');
 
 const SECRET = 'test-secret';
-const quiet = { info() {}, warn() {}, error() {} };
+const quiet = { info() {}, warn(...a) { if (process.env.DBG) console.error(...a); }, error() {} };
 
 const info = {
   _songName: 'Lone Digger',
@@ -77,7 +78,7 @@ const fakeOauth = {
   },
 };
 
-let server, base, dbx, scores, likes, fetchCalls;
+let server, base, dbx, scores, likes, users, fetchCalls;
 
 async function start({ failUpstream = false } = {}) {
   dbx = fakeDropbox();
@@ -86,14 +87,22 @@ async function start({ failUpstream = false } = {}) {
   await catalog.whenReady(1000);
   scores = createScores({ dbx, path: '/_beatmouse/scores.json', log: quiet, saveDelayMs: 0 });
   likes = createLikes({ dbx, path: '/_beatmouse/likes.json', log: quiet, saveDelayMs: 0 });
+  users = createUsers({ dbx, path: '/_beatmouse/users.json', log: quiet, saveDelayMs: 0 });
   fetchCalls = [];
   const fetchImpl = async (url) => {
     fetchCalls.push(url);
+    if (url === 'https://oauth2.googleapis.com/token') return Response.json({ id_token: 'google-token' });
     if (failUpstream) return new Response('nope', { status: 500 });
     const body = Buffer.from(dbx.files.get(url.replace('https://dl.example', '')));
     return new Response(body, { headers: { 'content-length': String(body.length) } });
   };
-  const app = createApp({ catalog, scores, likes, dbx, oauth: fakeOauth, jwtSecret: SECRET, adminIds: ['1'], log: quiet, fetchImpl });
+  // Stand-ins for Google's and Apple's key checks: the token text says who it is for.
+  const fakeVerify = (who) => async (token, { audience, nonce }) => {
+    if (token !== `${who}-token` || !audience) throw new Error('bad token');
+    return { sub: `${who}-sub`, name: who === 'google' ? 'Gia' : undefined, picture: 'https://lh3.googleusercontent.com/a', nonce };
+  };
+  const app = createApp({ catalog, scores, likes, users, dbx, oauth: fakeOauth, google: { clientId: 'g', clientSecret: 's' }, apple: { servicesId: 'a' },
+    baseUrl: 'http://bm.test', jwtSecret: SECRET, adminIds: ['1'], log: quiet, fetchImpl, verifiers: { google: fakeVerify('google'), apple: fakeVerify('apple') } });
   server = app.listen(0);
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -162,23 +171,33 @@ test('song list waits for Dropbox and recovers after a failed first load', async
   assert.equal(catalog.list().length, 2);
 });
 
-test('login uses a state cookie and rejects a mismatched or missing state', async () => {
-  const login = await fetch(`${base}/login`, { redirect: 'manual' });
-  assert.equal(login.status, 302);
-  const state = new URL(login.headers.get('location')).searchParams.get('state');
-  assert.match(login.headers.get('set-cookie'), new RegExp(`bm_oauth_state=${state}; .*HttpOnly`));
+// Starts a login and returns the provider's state plus the flow cookie to send back.
+async function beginLogin(provider, query = '') {
+  const res = await fetch(`${base}/login/${provider}${query}`, { redirect: 'manual' });
+  assert.equal(res.status, 302);
+  const cookie = res.headers.getSetCookie().find((c) => c.startsWith('bm_oauth='));
+  assert.match(cookie, /HttpOnly/);
+  return { state: new URL(res.headers.get('location')).searchParams.get('state'), cookie: cookie.split(';')[0], location: res.headers.get('location') };
+}
+const sessionOf = (res) => res.headers.getSetCookie().find((c) => c.startsWith('bm_session='));
 
+test('login rejects a mismatched or missing state', async () => {
+  const { state, cookie } = await beginLogin('discord');
   const noCode = await fetch(`${base}/discord`, { redirect: 'manual' });
   assert.equal(noCode.headers.get('location'), '/?login=failed');
-  const wrong = await fetch(`${base}/discord?code=good&state=other`, { redirect: 'manual', headers: { cookie: `bm_oauth_state=${state}` } });
+  const wrong = await fetch(`${base}/discord?code=good&state=other`, { redirect: 'manual', headers: { cookie } });
   assert.equal(wrong.headers.get('location'), '/?login=failed');
+  const noCookie = await fetch(`${base}/discord?code=good&state=${state}`, { redirect: 'manual' });
+  assert.equal(noCookie.headers.get('location'), '/?login=failed');
+  assert.equal((await fetch(`${base}/login/myspace`, { redirect: 'manual' })).status, 503);
 });
 
-test('a good login sets an httpOnly session cookie and /api/me reads it', async () => {
-  const res = await fetch(`${base}/discord?code=good&state=s1`, { redirect: 'manual', headers: { cookie: 'bm_oauth_state=s1' } });
-  assert.equal(res.headers.get('location'), '/');
+test('a good Discord login sets an httpOnly session cookie, keeps the Discord id and /api/me reads it', async () => {
+  const { state, cookie } = await beginLogin('discord', '?next=/upload.html');
+  const res = await fetch(`${base}/discord?code=good&state=${state}`, { redirect: 'manual', headers: { cookie } });
+  assert.equal(res.headers.get('location'), '/upload.html');
   assert.doesNotMatch(await res.text(), /<script/i);
-  const session = res.headers.getSetCookie().find((c) => c.startsWith('bm_session='));
+  const session = sessionOf(res);
   assert.match(session, /HttpOnly/);
   assert.match(session, /SameSite=Lax/);
 
@@ -186,9 +205,85 @@ test('a good login sets an httpOnly session cookie and /api/me reads it', async 
   assert.equal(me.user.id, '42');
   assert.equal(me.user.name, 'Chris </script>');
   assert.equal(me.user.avatarUrl, 'https://cdn.discordapp.com/avatars/42/abc.png?size=128');
+  assert.deepEqual(me.providers, ['discord', 'google', 'apple']);
 
   const forged = await (await fetch(`${base}/api/me`, { headers: { cookie: `bm_session=${jwt.sign({ name: 'x' }, 'wrong', { subject: '42' })}` } })).json();
   assert.equal(forged.user, null);
+  const ticket = await (await fetch(`${base}/api/me`, { headers: { cookie: `bm_session=${ticketFor('42', 0)}` } })).json();
+  assert.equal(ticket.user, null);
+});
+
+test('Google and Apple logins create accounts saved without emails or tokens', async () => {
+  const g = await beginLogin('google');
+  assert.match(g.location, /^https:\/\/accounts\.google\.com\/.*redirect_uri=http%3A%2F%2Fbm\.test%2Fauth%2Fgoogle%2Fcallback/);
+  const gRes = await fetch(`${base}/auth/google/callback?code=c&state=${g.state}`, { redirect: 'manual', headers: { cookie: g.cookie } });
+  assert.equal(gRes.headers.get('location'), '/');
+  const gMe = await (await fetch(`${base}/api/me`, { headers: { cookie: sessionOf(gRes).split(';')[0] } })).json();
+  assert.match(gMe.user.id, /^u[0-9a-f]{24}$/);
+  assert.equal(gMe.user.name, 'Gia');
+
+  // Apple posts the result back as a form, with the name only on the first login.
+  const appleLogin = async (extra = {}) => {
+    const a = await beginLogin('apple');
+    return fetch(`${base}/auth/apple/callback`, { method: 'POST', redirect: 'manual', headers: { cookie: a.cookie },
+      body: new URLSearchParams({ state: a.state, id_token: 'apple-token', ...extra }) });
+  };
+  const first = await appleLogin({ user: JSON.stringify({ name: { firstName: 'Ann', lastName: 'Lee' }, email: 'a@b.c' }) });
+  const again = await appleLogin();
+  const meA = await (await fetch(`${base}/api/me`, { headers: { cookie: sessionOf(first).split(';')[0] } })).json();
+  const meB = await (await fetch(`${base}/api/me`, { headers: { cookie: sessionOf(again).split(';')[0] } })).json();
+  assert.equal(meA.user.name, 'Ann Lee');
+  assert.equal(meB.user.id, meA.user.id);
+  assert.equal(meB.user.name, 'Ann Lee');
+  const bad = await (async () => { const a = await beginLogin('apple'); return fetch(`${base}/auth/apple/callback`, { method: 'POST', redirect: 'manual', headers: { cookie: a.cookie }, body: new URLSearchParams({ state: a.state, id_token: 'forged' }) }); })();
+  assert.equal(bad.headers.get('location'), '/?login=failed');
+
+  await users.flush();
+  const saved = dbx.files.get('/_beatmouse/users.json');
+  assert.doesNotMatch(saved, /a@b\.c|apple-token|google-token/);
+  assert.match(saved, /"apple:apple-sub"/);
+});
+
+test('the app logs in with a one-time code and its secret, then uses a bearer token across origins', async () => {
+  const verifier = 'v'.repeat(50);
+  const challenge = require('crypto').createHash('sha256').update(verifier).digest('base64url');
+  const { state, cookie } = await beginLogin('discord', `?app=${challenge}`);
+  const res = await fetch(`${base}/discord?code=good&state=${state}`, { redirect: 'manual', headers: { cookie } });
+  const back = new URL(res.headers.get('location'));
+  assert.equal(back.protocol, 'beatmouse:');
+  assert.equal(sessionOf(res), undefined);
+  const code = back.searchParams.get('code');
+
+  assert.equal((await post('/api/auth/app', { code, verifier: 'w'.repeat(50) })).status, 400);
+  const { token } = await (await post('/api/auth/app', { code, verifier })).json();
+  const headers = { authorization: `Bearer ${token}`, origin: 'capacitor://localhost' };
+  const me = await fetch(`${base}/api/me`, { headers });
+  assert.equal(me.headers.get('access-control-allow-origin'), 'capacitor://localhost');
+  assert.equal((await me.json()).user.id, '42');
+  const cover = await fetch(`${base}/api/songs/Lone_Digger/files/Info.dat`, { headers: { origin: 'capacitor://localhost' } });
+  assert.equal(cover.headers.get('cross-origin-resource-policy'), 'cross-origin');
+  const pre = await fetch(`${base}/api/likes`, { method: 'OPTIONS', headers: { origin: 'https://localhost' } });
+  assert.equal(pre.status, 204);
+  const other = await fetch(`${base}/api/me`, { headers: { origin: 'https://evil.example' } });
+  assert.equal(other.headers.get('access-control-allow-origin'), null);
+  assert.equal((await post('/api/auth/app', { code: token, verifier })).status, 400); // a session is not a code
+});
+
+test('deleting an account removes its likes and scores and ends its sessions', async () => {
+  const { state, cookie } = await beginLogin('discord');
+  const session = sessionOf(await fetch(`${base}/discord?code=good&state=${state}`, { redirect: 'manual', headers: { cookie } })).split(';')[0];
+  await new Promise((r) => setTimeout(r, 1100)); // sessions are stamped to the second
+  await likes.set('42', 'Lone_Digger', true);
+  await scores.submit({ song: 'Lone_Digger', difficulty: 'Expert', user: { id: '42', name: 'Chris' }, score: 10, hit: 1, notes: 3 });
+  assert.equal((await fetch(`${base}/api/me`, { method: 'DELETE' })).status, 401);
+  assert.equal((await fetch(`${base}/api/me`, { method: 'DELETE', headers: { cookie: session } })).status, 204);
+  assert.deepEqual(await likes.list('42'), []);
+  assert.deepEqual(await scores.top('Lone_Digger', 'Expert'), []);
+  assert.equal((await (await fetch(`${base}/api/me`, { headers: { cookie: session } })).json()).user, null);
+  // Logging in again later starts a fresh account under the same Discord id.
+  const again = await beginLogin('discord');
+  const fresh = sessionOf(await fetch(`${base}/discord?code=good&state=${again.state}`, { redirect: 'manual', headers: { cookie: again.cookie } })).split(';')[0];
+  assert.equal((await (await fetch(`${base}/api/me`, { headers: { cookie: fresh } })).json()).user.id, '42');
 });
 
 // A clean downward cut through the middle of a note at time t: 30 accuracy + speed/8000*100 swing points.
@@ -344,12 +439,10 @@ test('a failed scores save is retried', async () => {
 });
 
 test('login returns to a page on this site and nowhere else', async () => {
-  const login = await fetch(`${base}/login?next=/upload.html`, { redirect: 'manual' });
-  assert.ok(login.headers.getSetCookie().some((c) => c.startsWith('bm_login_next=%2Fupload.html')));
-  const back = (next) => fetch(`${base}/discord?code=good&state=s1`, {
-    redirect: 'manual',
-    headers: { cookie: `bm_oauth_state=s1; bm_login_next=${encodeURIComponent(next)}` },
-  }).then((res) => res.headers.get('location'));
+  const back = async (next) => {
+    const { state, cookie } = await beginLogin('discord', `?next=${encodeURIComponent(next)}`);
+    return (await fetch(`${base}/discord?code=good&state=${state}`, { redirect: 'manual', headers: { cookie } })).headers.get('location');
+  };
   assert.equal(await back('/upload.html'), '/upload.html');
   for (const bad of ['//evil.example', '/\\evil.example', 'https://evil.example', '/ x']) assert.equal(await back(bad), '/');
 });

@@ -384,6 +384,38 @@ kbd {
   min-width: 0;
 }
 
+.login-menu {
+  position: relative;
+}
+
+.login-menu summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.login-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.login-options {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  min-width: 210px;
+  border-radius: 12px;
+  background: rgb(18, 20, 38);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+.btn-danger {
+  margin-top: 18px;
+  color: rgb(255, 90, 110);
+}
+
 .account-name {
   font-size: 0.85rem;
   font-weight: 600;

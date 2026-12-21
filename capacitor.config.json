@@ -1,0 +1,7 @@
+{
+  "appId": "com.mchrisgm.beatmouse",
+  "appName": "BeatMouse",
+  "webDir": "Public",
+  "backgroundColor": "#0f0f0f",
+  "ios": { "contentInset": "never" }
+}

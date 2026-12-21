@@ -38,7 +38,8 @@ async function preload() {
     getMe(),
     getList().catch((e) => { console.error(e); return []; }),
   ]);
-  userInfo = me;
+  userInfo = me.user || null;
+  loginProviders = me.providers || [];
   loggedIn = Boolean(userInfo);
   renderAccount();
 
@@ -95,6 +96,7 @@ function draw() {
   }
 
   keepAwake(canvasState == GAME);
+  setNativeInGame(canvasState == GAME);
 
   syncUi();
   endBladeFrame();
@@ -137,14 +139,15 @@ function keyPressed() {
 }
 
 // Installable app: caches the game, and each song once it is downloaded, for offline play.
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && !IS_APP) {
   addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch((e) => console.error(e)));
 }
 
-// A hidden tab stops draw(), but the song keeps playing, so pause right away.
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden && canvasState == GAME && sp) {
+// A hidden tab stops draw(), but the song keeps playing, so pause right away. The app also calls this when it is switched away from.
+function pauseForBackground() {
+  if (canvasState == GAME && sp) {
     paused = true;
     if (song_audio.isPlaying()) song_audio.pause();
   }
-});
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) pauseForBackground(); });

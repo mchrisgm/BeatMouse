@@ -6,6 +6,7 @@ const log = require('./server/log');
 const { createCatalog } = require('./server/catalog');
 const { createScores } = require('./server/scores');
 const { createLikes } = require('./server/likes');
+const { createUsers } = require('./server/users');
 const { createApp } = require('./server/app');
 
 const env = process.env;
@@ -15,24 +16,33 @@ if (missing.length) log.warn('Dropbox is not configured, songs will not load', {
 const dbx = new Dropbox({ clientId: env.DBX_KEY, clientSecret: env.DBX_SECRET, refreshToken: env.DBX_REFRESH });
 const songsRoot = (env.DBX_SONGS_PATH || '').replace(/\/+$/, '');
 
-const loginConfigured = env.CLIENT_ID && env.CLIENT_SECRET && env.REDIRECT_URI && env.JWTPASS;
-if (!loginConfigured) log.warn('Discord login is not configured, login and leaderboards are off');
-const oauth = loginConfigured
+// Login callbacks live on this site's own address, taken from BASE_URL or the Discord REDIRECT_URI.
+const baseUrl = (env.BASE_URL || (env.REDIRECT_URI ? new URL(env.REDIRECT_URI).origin : '')).replace(/\/+$/, '');
+const oauth = env.CLIENT_ID && env.CLIENT_SECRET && env.REDIRECT_URI
   ? new DiscordOauth2({ clientId: env.CLIENT_ID, clientSecret: env.CLIENT_SECRET, redirectUri: env.REDIRECT_URI })
   : null;
+const google = env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } : null;
+const apple = env.APPLE_SERVICES_ID ? { servicesId: env.APPLE_SERVICES_ID } : null;
+const loginConfigured = env.JWTPASS && (oauth || ((google || apple) && baseUrl));
+if (!loginConfigured) log.warn('No login is configured (JWTPASS plus Discord, Google or Apple), login and leaderboards are off');
 
 const catalog = createCatalog({ dbx, root: songsRoot, log });
 const scores = createScores({ dbx, path: `${songsRoot}/_beatmouse/scores.json`, log });
 const likes = createLikes({ dbx, path: `${songsRoot}/_beatmouse/likes.json`, log });
+const users = createUsers({ dbx, path: `${songsRoot}/_beatmouse/users.json`, log });
 
 const app = createApp({
   catalog,
   scores,
   likes,
+  users,
   dbx,
   oauth,
+  google,
+  apple,
+  baseUrl,
   jwtSecret: loginConfigured ? env.JWTPASS : null,
-  secureCookies: (env.REDIRECT_URI || '').startsWith('https://'),
+  secureCookies: baseUrl.startsWith('https://'),
   adminIds: (env.ADMIN_IDS || '').split(',').map((s) => s.trim()).filter(Boolean),
   log,
 });
@@ -45,7 +55,7 @@ const server = app.listen(env.PORT || 3000, () => {
 async function shutdown(signal) {
   log.info('shutting down', { signal });
   server.close();
-  await Promise.all([scores.flush(), likes.flush()]);
+  await Promise.all([scores.flush(), likes.flush(), users.flush()]);
   process.exit(0);
 }
 process.on('SIGTERM', shutdown);

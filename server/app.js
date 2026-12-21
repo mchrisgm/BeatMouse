@@ -13,12 +13,14 @@ const { isSafeSongPath, isUploadableFile } = require('./names');
 const limiter = (windowMinutes, limit) =>
   rateLimit({ windowMs: windowMinutes * 60 * 1000, limit, standardHeaders: 'draft-7', legacyHeaders: false });
 
+const APP_ORIGINS = ['capacitor://localhost', 'https://localhost']; // iOS and Android app pages
+
 function contentType(file) {
   if (file.toLowerCase().endsWith('.egg')) return 'audio/ogg'; // Beat Saber's renamed .ogg
   return mime.getType(file) || 'application/octet-stream';
 }
 
-function createApp({ catalog, scores, likes, dbx, oauth, jwtSecret, secureCookies = false, adminIds = [], log, fetchImpl = fetch }) {
+function createApp({ catalog, scores, likes, users, dbx, oauth, google, apple, baseUrl, jwtSecret, secureCookies = false, adminIds = [], log, fetchImpl = fetch, verifiers }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1); // Heroku and Replit sit behind one proxy; needed for per-IP rate limits
@@ -27,7 +29,7 @@ function createApp({ catalog, scores, likes, dbx, oauth, jwtSecret, secureCookie
     contentSecurityPolicy: {
       directives: {
         'script-src': ["'self'", 'https://cdnjs.cloudflare.com', 'https://cdn.jsdelivr.net'],
-        'img-src': ["'self'", 'data:', 'blob:', 'https://cdn.discordapp.com'],
+        'img-src': ["'self'", 'data:', 'blob:', 'https://cdn.discordapp.com', 'https://lh3.googleusercontent.com'],
         'media-src': ["'self'", 'blob:'],
         // jsdelivr: the service worker caches the CDN scripts. BeatSaver: its map search and zips.
         'connect-src': ["'self'", 'blob:', 'https://cdn.jsdelivr.net', 'https://*.beatsaver.com'],
@@ -41,8 +43,17 @@ function createApp({ catalog, scores, likes, dbx, oauth, jwtSecret, secureCookie
     res.status(status.lastRefresh ? 200 : 503).json({ ok: Boolean(status.lastRefresh), ...status });
   });
 
-  const auth = createAuth({ oauth, jwtSecret, secureCookies, adminIds, log });
-  app.use(['/login', '/discord'], limiter(15, 30));
+  // The phone app runs from its own origin and sends its session as a bearer token, never a cookie.
+  app.use('/api', (req, res, next) => {
+    if (!APP_ORIGINS.includes(req.headers.origin)) return next();
+    res.set({ 'Access-Control-Allow-Origin': req.headers.origin, 'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE', 'Access-Control-Max-Age': '600', Vary: 'Origin' });
+    if (req.method === 'OPTIONS') return res.status(204).end();
+    next();
+  });
+
+  const auth = createAuth({ oauth, google, apple, baseUrl, jwtSecret, secureCookies, adminIds, users, log, fetchImpl, verifiers });
+  app.use(['/login', '/discord', '/auth', '/api/auth'], limiter(15, 30));
   app.use(auth.router);
 
   const runs = createRuns({ catalog, dbx, secret: jwtSecret, log });
@@ -64,6 +75,7 @@ function createApp({ catalog, scores, likes, dbx, oauth, jwtSecret, secureCookie
 
     const etag = `"${entry.rev}"`;
     res.set('ETag', etag);
+    res.set('Cross-Origin-Resource-Policy', 'cross-origin'); // covers shown as <img> in the phone app
     res.set('Cache-Control', req.query.rev === entry.rev ? 'public, max-age=31536000, immutable' : 'no-cache');
     if (req.headers['if-none-match'] === etag) return res.status(304).end();
 
@@ -116,6 +128,14 @@ function createApp({ catalog, scores, likes, dbx, oauth, jwtSecret, secureCookie
     if ([song, difficulty, user].some((v) => typeof v !== 'string')) return res.status(400).json({ error: 'song, difficulty and user are required' });
     if (!(await scores.remove(song, difficulty, user))) return res.status(404).json({ error: 'No such score' });
     res.json({ ok: true });
+  }));
+
+  // Deletes the account: its logins, likes and leaderboard entries, and ends every session.
+  app.delete('/api/me', limiter(1, 5), auth.requireUser, asyncHandler(async (req, res) => {
+    await Promise.all([users.remove(req.user.id), likes.removeUser(req.user.id), scores.removeUser(req.user.id)]);
+    log.info('account deleted', { userId: req.user.id });
+    res.clearCookie('bm_session', { path: '/' });
+    res.status(204).end();
   }));
 
   app.get('/api/likes', limiter(1, 60), auth.requireUser, asyncHandler(async (req, res) => {

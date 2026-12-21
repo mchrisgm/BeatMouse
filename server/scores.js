@@ -44,7 +44,17 @@ function createScores(opts) {
     return true;
   }
 
-  return { top, topWithIds, submit, remove, flush: store.flush };
+  // Account deletion: drops the player from every board.
+  async function removeUser(userId) {
+    const boards = await store.read();
+    for (const board of Object.values(boards)) {
+      const i = board.findIndex((e) => e.id === userId);
+      if (i >= 0) board.splice(i, 1);
+    }
+    store.changed();
+  }
+
+  return { top, topWithIds, submit, remove, removeUser, flush: store.flush };
 }
 
 module.exports = { createScores };

@@ -131,6 +131,7 @@ class Block {
           if (this.type == 3) {
             this.hit = true;
             playSlice();
+            buzz(true);
           } else {
             // Judged by scoring.js, as the server will judge it from the run log.
             const cut = roundCut({ t: songTime(), u: (mx - v.x) / projectionSizeX * CONFIG.hitboxScale,
@@ -141,6 +142,7 @@ class Block {
               this.cut = cut;
               this.score = points;
               playSlice();
+              buzz(false);
             }
           }
         }
