@@ -2,8 +2,6 @@ let mineModel;
 
 let userInfo;
 
-p5.disableFriendlyErrors = true;
-
 // How far behind the beat line the camera sits, from the Camera distance setting (0 near, 100 far).
 // Near is the old close-up view; far is the view from before the beat line moved closer.
 function cameraDistance() {
@@ -69,14 +67,9 @@ function setup() {
   };
 
   // Phones report 3x; drawing that many pixels in WebGL costs more frames than it is worth.
-  pixelDensity(Math.min(window.devicePixelRatio || 1, matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
-  canvas = createCanvas(innerWidth, innerHeight, WEBGL);
-  // p5 keeps the last frame (preserveDrawingBuffer), which costs phones a full-screen copy every
-  // frame; nothing reads the canvas back. Every frame is opaque, so no alpha channel either.
-  setAttributes({ preserveDrawingBuffer: false, alpha: false, stencil: false });
+  canvas = createCanvas(innerWidth, innerHeight, Math.min(window.devicePixelRatio || 1, matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
   resetCamera();
   initRenderer();
-  noStroke();
 
   fpsCounter = document.getElementById('fps');
   fpsCounter.hidden = !new URLSearchParams(location.search).has('fps');

@@ -64,7 +64,7 @@ Liked songs (the heart on each song row) are saved per Discord account to `_beat
 - `index.js`: reads config and starts the server
 - `server/`: the Express app (`app.js`), song catalog, Discord login, leaderboards
 - `test/`: server tests using a fake Dropbox and Discord (`node --test`)
-- `Public/`: the game client (p5.js), the upload page, assets, sounds and styles
+- `Public/`: the game client (three.js; `Public/lib/three.min.js` is built by `tools/build-three.sh`), the upload page, assets, sounds and styles
 
 ## Deploying
 

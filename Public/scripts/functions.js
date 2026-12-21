@@ -73,17 +73,6 @@ function hideTrail() {
   trailVisible = false;
 }
 
-// Where a world point lands on the canvas, relative to its centre (like p5's old screenPosition hack).
-// Uses the current model, view and projection matrices, so call it inside draw().
-function screenPosition(v) {
-  const r = _renderer;
-  const mvp = r.uModelMatrix.copy().mult(r.uViewMatrix).mult(r.uPMatrix).mat4;
-  const x = mvp[0] * v.x + mvp[4] * v.y + mvp[8] * v.z + mvp[12];
-  const y = mvp[1] * v.x + mvp[5] * v.y + mvp[9] * v.z + mvp[13];
-  const w = mvp[3] * v.x + mvp[7] * v.y + mvp[11] * v.z + mvp[15];
-  return createVector((0.5 * x / w) * width, (-0.5 * y / w) * height, 0);
-}
-
 // Where the swipe from (x0,y0) to (x1,y1) is inside the box: the current point if it is inside,
 // else the middle of the part of the segment that crosses the box (Liang-Barsky clip),
 // else the current point (which is outside, so it misses).

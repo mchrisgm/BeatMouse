@@ -1,22 +1,31 @@
 // The game's look: one shader for every 3D object (soft key light, rim glow, distance fog),
 // procedural meshes for the note cubes and arrows, and the neon environment around the track.
 
+// Drawn instanced: each object's matrices and colours come in per instance (see drawMesh), and pass to
+// the fragment shader as flat varyings under the old uniform names.
 const SCENE_VERT = `
 precision highp float;
-attribute vec3 aPosition;
-attribute vec3 aNormal;
-uniform mat4 uModelViewMatrix;
-uniform mat4 uProjectionMatrix;
-uniform mat3 uNormalMatrix;
+attribute vec3 position;
+attribute vec3 normal;
+attribute mat4 iModel;
+attribute mat3 iNormal; // inverse transpose of the model matrix
+attribute vec4 iA, iB, iC, iG;
+attribute vec3 iGC;
+uniform mat4 viewMatrix;
+uniform mat4 projectionMatrix;
 varying vec3 vNormal;
 varying vec3 vViewPos;
 varying vec3 vLocal;
+varying vec4 vA, vB, vC, vG;
+varying vec3 vGC;
 void main() {
-  vec4 p = uModelViewMatrix * vec4(aPosition, 1.0);
+  vec4 p = viewMatrix * iModel * vec4(position, 1.0);
   vViewPos = p.xyz;
-  vLocal = aPosition;
-  vNormal = normalize(uNormalMatrix * aNormal);
-  gl_Position = uProjectionMatrix * p;
+  vLocal = position;
+  // The view only rotates and moves, so its own 3x3 part turns normals correctly.
+  vNormal = normalize(mat3(viewMatrix[0].xyz, viewMatrix[1].xyz, viewMatrix[2].xyz) * (iNormal * normal));
+  vA = iA; vB = iB; vC = iC; vG = iG; vGC = iGC;
+  gl_Position = projectionMatrix * p;
 }`;
 
 // One source, compiled into a few variants (EMIT, LIT, CANDY, FIELD) so each draw only runs the
@@ -26,23 +35,21 @@ precision highp float;
 varying vec3 vNormal;
 varying vec3 vViewPos;
 varying vec3 vLocal;
-uniform vec3 uColor;
-uniform float uAlpha;
-uniform float uFogAmount; // 1 fades fully into the dark at uFog.y
-uniform vec2 uFog;
+varying vec4 vA, vB, vC, vG;
+varying vec3 vGC;
 uniform vec3 uFogColor;
-uniform float uRadial;    // 1: a soft round glow that fades out from the centre of a plane
-#ifdef LIT
-uniform float uSelfLit;  // 0 lit, 1 glows its own colour
-uniform float uRim;       // fresnel edge glow
-uniform vec4 uGrid;       // x: on, y: cell size, z: line width, w: brightness
-uniform vec3 uGridColor;
-uniform float uGloss;     // fake sky reflection, for glossy candy-like cubes
-#endif
-#ifdef FIELD
-uniform vec3 uSize;       // the box's size in world units
 uniform float uTime;
-#endif
+#define uColor vA.rgb
+#define uAlpha vA.a
+#define uFogAmount vB.x   // 1 fades fully into the dark at uFog.y
+#define uFog vB.yz
+#define uRadial vB.w      // 1: a soft round glow that fades out from the centre of a plane
+#define uSelfLit vC.x     // 0 lit, 1 glows its own colour
+#define uRim vC.y         // fresnel edge glow
+#define uGloss vC.z       // fake sky reflection, for glossy candy-like cubes
+#define uSize vC.xyz      // FIELD: the box's size in world units
+#define uGrid vG          // x: on, y: cell size, z: line width, w: brightness
+#define uGridColor vGC
 
 // A sin-free hash: cheaper on phone GPUs and stable at any precision.
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -145,21 +152,22 @@ void main() {
 }`;
 
 let fogColor = [0.03, 0.025, 0.07]; // tinted by the song's colours each frame
-let sceneShaders, sparkShader;
+const SCENE_FRAGS = Object.fromEntries(['EMIT', 'LIT', 'CANDY', 'FIELD'].map((k) => [k, `#define ${k}\n` + SCENE_FRAG]));
+const sceneUniforms = { uFogColor: { value: fogColor }, uTime: { value: 0 } };
 // Sparks: glowing streaks coloured per vertex, so a whole shower is one draw. Same fog as drawMesh.
 const SPARK_VERT = `
 precision highp float;
-attribute vec3 aPosition;
-attribute vec4 aVertexColor;
-uniform mat4 uModelViewMatrix;
-uniform mat4 uProjectionMatrix;
+attribute vec3 position;
+attribute vec3 color;
+uniform mat4 viewMatrix;
+uniform mat4 projectionMatrix;
 varying vec3 vColor;
 varying vec3 vViewPos;
 void main() {
-  vec4 p = uModelViewMatrix * vec4(aPosition, 1.0);
+  vec4 p = viewMatrix * vec4(position, 1.0);
   vViewPos = p.xyz;
-  vColor = aVertexColor.rgb;
-  gl_Position = uProjectionMatrix * p;
+  vColor = color;
+  gl_Position = projectionMatrix * p;
 }`;
 const SPARK_FRAG = `
 precision highp float;
@@ -173,19 +181,8 @@ void main() {
 let cubeMesh, arrowMesh, arrowOutlineMesh, arrowGlowMesh, dotMesh, dotOutlineMesh, dotGlowMesh, halfCubeMesh;
 
 function initRenderer() {
-  const variant = (name) => createShader(SCENE_VERT, `#define ${name}\n` + SCENE_FRAG);
-  sparkShader = createShader(SPARK_VERT, SPARK_FRAG);
-  // p5 decides whether to re-enable depth writes by comparing the bound shader object itself, so every
-  // switch between these variants would undo depthMask(false) (haze, ribbons, walls). Keep the value
-  // p5 is about to compute, so a switch alone changes nothing.
-  const r = p5.instance._renderer, applyColorBlend = r._applyColorBlend;
-  r._applyColorBlend = function (colors, hasTransparency) {
-    if (this._isBlending && this.userFillShader) this._isBlending = hasTransparency || this.userFillShader;
-    return applyColorBlend.call(this, colors, hasTransparency);
-  };
-  sceneShaders = { EMIT: variant('EMIT'), LIT: variant('LIT'), CANDY: variant('CANDY'), FIELD: variant('FIELD') };
-  cubeMesh = roundedBox(1, 0.36, 5, 'cube');
-  halfCubeMesh = roundedBox(1, 0.22, 3, 'half', [0.5, 1, 1]);
+  cubeMesh = roundedBox(1, 0.36, 5);
+  halfCubeMesh = roundedBox(1, 0.22, 3, [0.5, 1, 1]);
   // A wide, flat wedge for an "up" cut: a bar near the bottom edge with a short point aiming
   // up (-y). Block rotates it to the cut direction, so it always sits on the side you swing from.
   const wedge = [[-0.7, 0.62], [0.7, 0.62], [0.7, 0.5], [0, 0.18], [-0.7, 0.5]];
@@ -233,9 +230,8 @@ function growPolygon(points, d) {
 
 // A cube of half-size `half` with rounded edges of radius `r`, `m` segments per rounded edge.
 // Built face by face: each face point is pulled onto the rounded surface, so normals are exact.
-function roundedBox(half, r, m, id, stretch = [1, 1, 1]) {
-  const g = new p5.Geometry(1, 1);
-  g.gid = 'roundedBox-' + id;
+function roundedBox(half, r, m, stretch = [1, 1, 1]) {
+  const pos = [], nrm = [], idx = [];
   const inner = half - r;
   const ts = [];
   for (let k = m; k >= 1; k--) ts.push(-(inner + r * Math.tan((Math.PI / 4) * k / m)));
@@ -244,7 +240,7 @@ function roundedBox(half, r, m, id, stretch = [1, 1, 1]) {
   for (let axis = 0; axis < 3; axis++) {
     for (const sign of [-1, 1]) {
       const u = (axis + 1) % 3, w = (axis + 2) % 3;
-      const start = g.vertices.length;
+      const start = pos.length / 3;
       for (const a of ts) {
         for (const b of ts) {
           const p = [0, 0, 0];
@@ -252,53 +248,50 @@ function roundedBox(half, r, m, id, stretch = [1, 1, 1]) {
           const c = p.map((x) => Math.max(-inner, Math.min(inner, x)));
           const d = p.map((x, i) => x - c[i]);
           const len = Math.hypot(d[0], d[1], d[2]) || 1;
-          const nrm = d.map((x) => x / len);
-          g.vertices.push(createVector(...c.map((x, i) => (x + nrm[i] * r) * stretch[i])));
-          g.vertexNormals.push(createVector(...nrm));
-          g.uvs.push(0, 0);
+          const n = d.map((x) => x / len);
+          pos.push(...c.map((x, i) => (x + n[i] * r) * stretch[i]));
+          nrm.push(...n);
         }
       }
       const n = ts.length;
       for (let i = 0; i < n - 1; i++) {
         for (let j = 0; j < n - 1; j++) {
           const a = start + i * n + j, b = a + 1, c = a + n, d = c + 1;
-          g.faces.push([a, b, d], [a, d, c]);
+          idx.push(a, b, d, a, d, c);
         }
       }
     }
   }
-  return g;
+  return new GMesh(pos, nrm, idx);
 }
 
 // Draws a mesh with the scene shader. Options: emissive, rim, alpha, fog (0..1), grid,
 // field: [w, h, d] to draw a box as a force field.
+// One instance's shader values: colour and alpha, fog amount/near/far and radial, then emissive, rim, gloss
+// (or the force field's size), the grid and its colour.
+const meshValues = new Float32Array(19);
+
 function drawMesh(mesh, rgb, o = {}) {
   const kind = o.field ? 'FIELD' : o.candy ? 'CANDY' : o.emissive == 1 && !o.grid ? 'EMIT' : 'LIT';
-  const sh = sceneShaders[kind];
-  shader(sh);
-  sh.setUniform('uColor', [rgb[0] / 255, rgb[1] / 255, rgb[2] / 255]);
-  sh.setUniform('uAlpha', o.alpha == null ? 1 : o.alpha);
-  sh.setUniform('uFogAmount', o.fog == null ? 1 : o.fog);
-  sh.setUniform('uFog', [o.fogNear || 700, o.fogFar || 4200]);
-  sh.setUniform('uFogColor', fogColor);
-  sh.setUniform('uRadial', o.radial ? 1 : 0);
-  if (kind == 'FIELD') {
-    sh.setUniform('uSize', o.field);
-    sh.setUniform('uTime', millis() / 1000);
-  } else if (kind == 'LIT') {
-    sh.setUniform('uSelfLit', o.emissive || 0);
-    sh.setUniform('uRim', o.rim || 0);
-    sh.setUniform('uGloss', o.gloss || 0);
-    if (o.grid) {
-      sh.setUniform('uGrid', o.grid);
-      sh.setUniform('uGridColor', o.gridColor.map((x) => x / 255));
-    } else {
-      sh.setUniform('uGrid', [0, 1, 1, 0]);
-    }
+  const v = meshValues;
+  v[0] = rgb[0] / 255; v[1] = rgb[1] / 255; v[2] = rgb[2] / 255;
+  v[3] = o.alpha == null ? 1 : o.alpha;
+  v[4] = o.fog == null ? 1 : o.fog;
+  v[5] = o.fogNear || 700;
+  v[6] = o.fogFar || 4200;
+  v[7] = o.radial ? 1 : 0;
+  if (o.field) v.set(o.field, 8);
+  else { v[8] = o.emissive || 0; v[9] = o.rim || 0; v[10] = o.gloss || 0; }
+  if (o.grid) {
+    v.set(o.grid, 12);
+    v[16] = o.gridColor[0] / 255; v[17] = o.gridColor[1] / 255; v[18] = o.gridColor[2] / 255;
+  } else {
+    v[12] = 0; v[13] = 1; v[14] = 1; v[15] = 0;
   }
-  if (mesh === 'box') box(1);
-  else if (mesh === 'plane') plane(1, 1);
-  else model(mesh);
+  sceneUniforms.uFogColor.value = fogColor;
+  sceneUniforms.uTime.value = millis() / 1000;
+  const m = mesh === 'box' ? BOX : mesh === 'plane' ? PLANE : mesh;
+  if (m.idx.length) submit(m, material(kind, SCENE_VERT, SCENE_FRAGS[kind], sceneUniforms, _blend, _depthWrite), v);
 }
 
 // ---------- beat-driven lighting ----------
@@ -362,7 +355,6 @@ function drawEnvironment() {
   const centre = lights.active ? Math.min(1.3, 0.35 + 0.65 * lightLevel(4)) : 1 + 0.25 * pulse;
   const lift = (centre + 0.35 * sceneFx.flash) * (stage.night || 1);
   fogColor = [0.025 + mid[0] / 255 * 0.26 * lift, 0.03 + mid[1] / 255 * 0.2 * lift, 0.06 + mid[2] / 255 * 0.3 * lift];
-  noStroke();
 
   // Coloured haze behind everything: the left lights on the left, the right on the right.
   // It writes no depth, so suns and stars further back still show through it.
@@ -495,13 +487,8 @@ function drawEffects(running) {
     drawMesh(halfCubeMesh, d.rgb, { rim: 0.9, emissive: 0.15, alpha: Math.min(1, d.life * 2.5) });
     pop();
   }
-  // All sparks go out as one shape (one draw call): a busy song keeps a hundred or more alive.
-  if (!sparks.length) return;
-  blendMode(ADD);
-  shader(sparkShader);
-  sparkShader.setUniform('uFog', [700, 4200]);
-  sparkShader.setUniform('uFogColor', fogColor);
-  beginShape(TRIANGLES);
+  // All sparks go out as one mesh (one draw call): a busy song keeps a hundred or more alive.
+  let n = 0;
   for (let i = sparks.length - 1; i >= 0; i--) {
     const s = sparks[i];
     s.life -= dt;
@@ -512,8 +499,6 @@ function drawEffects(running) {
     const len = 4 + Math.hypot(s.vx, s.vy) * 0.035, a = Math.atan2(s.vy, s.vx);
     const ux = Math.cos(a) * len / 2, uy = Math.sin(a) * len / 2, vx = -Math.sin(a) * 0.8, vy = Math.cos(a) * 0.8;
     const c = scaled(s.rgb, Math.min(1, s.life * 3));
-    fill(c[0], c[1], c[2]);
-    const corner = (i, j, k) => [s.x + i * ux + j * vx, s.y + i * uy + j * vy, s.z + k * 0.8];
     // Only the faces turned towards the camera can show, plus the back one: the old per-spark
     // boxes added their front and back faces together, which is what makes sparks white-hot.
     const ex = cam.eyeX - s.x, ey = cam.eyeY - s.y;
@@ -521,12 +506,39 @@ function drawEffects(running) {
     const facing = [true, true, across < -0.8, across > 0.8, along < -len / 2, along > len / 2];
     for (let f = 0; f < 6; f++) {
       if (!facing[f]) continue;
-      const [p, q, r, t] = SPARK_FACES[f];
-      const P = corner(...p), Q = corner(...q), R = corner(...r), T = corner(...t);
-      vertex(...P); vertex(...Q); vertex(...R);
-      vertex(...P); vertex(...R); vertex(...T);
+      const q = SPARK_FACES[f];
+      for (const k of [0, 1, 2, 0, 2, 3]) {
+        const [i0, j0, k0] = q[k];
+        if (n == sparkMesh.cap) growSparks();
+        sparkMesh.pos.set([s.x + i0 * ux + j0 * vx, s.y + i0 * uy + j0 * vy, s.z + k0 * 0.8], n * 3);
+        sparkMesh.col.set([c[0] / 255, c[1] / 255, c[2] / 255], n * 3);
+        n++;
+      }
     }
   }
-  endShape();
-  blendMode(BLEND);
+  if (!n) return;
+  const g = sparkMesh.obj.geometry;
+  g.attributes.position.needsUpdate = true;
+  g.attributes.color.needsUpdate = true;
+  g.setDrawRange(0, n);
+  sparkUniforms.uFogColor.value = fogColor;
+  sparkMesh.obj.material = material('spark', SPARK_VERT, SPARK_FRAG, sparkUniforms, ADD, _depthWrite);
+  submitObject(sparkMesh.obj);
+}
+
+const sparkUniforms = { uFog: { value: [700, 4200] }, uFogColor: { value: fogColor } };
+const sparkMesh = { cap: 0, obj: new THREE.Mesh(new THREE.BufferGeometry()) };
+sparkMesh.obj.frustumCulled = false;
+sparkMesh.obj.matrixAutoUpdate = false;
+
+// Room for twice as many spark vertices (a new GPU buffer; the old one is freed).
+function growSparks() {
+  const cap = Math.max(1024, sparkMesh.cap * 2), pos = new Float32Array(cap * 3), col = new Float32Array(cap * 3);
+  if (sparkMesh.pos) { pos.set(sparkMesh.pos); col.set(sparkMesh.col); }
+  sparkMesh.obj.geometry.dispose();
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3).setUsage(THREE.DynamicDrawUsage));
+  Object.assign(sparkMesh, { cap, pos, col });
+  sparkMesh.obj.geometry = g;
 }
