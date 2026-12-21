@@ -162,3 +162,44 @@ test('the three.js drawing layer keeps p5 camera maths and seeded layouts', () =
   assert.deepEqual([random(), random(10, 20)], first);
   assert.equal(first[0], ((1664525 * 7 + 1013904223) % 4294967296) / 4294967296);
 });
+
+test('the open menu picks up new songs and keeps the selected one', async () => {
+  const song = (name, rev = '1') => ({ name, filenames: ['Info.dat'], revs: { 'Info.dat': rev }, meta: { title: name, difficulties: ['Expert'] } });
+  let served = [song('A'), song('B')];
+  let renders = 0;
+  const globals = {
+    document: { getElementById: () => ({ addEventListener() {} }), addEventListener() {}, hidden: false },
+    setInterval() {}, console: { error() {} }, Native: null,
+    apiFetch: async () => { if (!served) throw new Error('offline'); return { ok: true, json: async () => JSON.parse(JSON.stringify(served)) }; },
+    byTitle: (a, b) => (a.name < b.name ? -1 : 1),
+    renderSongViews() {}, renderSongList() { renders++; },
+    prld: true, canvasState: 'menu', MENU: 'menu', loading: false, downloadingSong: false, customSong: false, songs: [], options: {},
+  };
+  const { getList, playableSongs, refreshSongs } = load('requestFiles.js', globals, 'getList, playableSongs, refreshSongs');
+  const loadedSongs = [];
+  globals.loadSong = async (s) => { loadedSongs.push(s.name + s.revs['Info.dat']); };
+  globals.songs = playableSongs(await getList());
+  globals.selected_Song = globals.songs[1];
+
+  await refreshSongs();
+  assert.equal(renders, 0, 'nothing changed, nothing redrawn');
+
+  served = [song('C'), song('A'), song('B')];
+  await refreshSongs();
+  assert.deepEqual([...globals.songs.map((s) => s.name)], ['A', 'B', 'C']);
+  assert.equal(globals.selected_Song, globals.songs[1]);
+  assert.deepEqual(loadedSongs, [], 'an unchanged selected song is not reloaded');
+
+  served = [song('A'), song('B', '2')];
+  await refreshSongs();
+  assert.deepEqual(loadedSongs, ['B2'], 'a re-uploaded selected song is reloaded');
+
+  served = null;
+  await refreshSongs();
+  assert.equal(globals.songs.length, 2, 'a failed check keeps the list');
+
+  served = [];
+  globals.canvasState = 'game';
+  await refreshSongs();
+  assert.equal(globals.songs.length, 2, 'never during a song');
+});

@@ -58,7 +58,10 @@ function createApp({ catalog, scores, likes, users, dbx, oauth, google, apple, b
 
   const runs = createRuns({ catalog, dbx, secret: jwtSecret, log });
 
+  // Every request checks Dropbox for changes, because a timer can't be relied on: the host may run
+  // several copies of this server and freezes idle ones.
   const songsReady = asyncHandler(async (req, res, next) => {
+    await catalog.catchUp();
     if (await catalog.whenReady()) return next();
     res.status(503).json({ error: 'Songs are not available right now, try again shortly' });
   });
@@ -68,7 +71,12 @@ function createApp({ catalog, scores, likes, users, dbx, oauth, google, apple, b
     res.json(catalog.list());
   });
 
-  app.get('/api/songs/:song/files/:file', limiter(1, 300), songsReady, asyncHandler(async (req, res) => {
+  app.get('/api/songs/:song/files/:file', limiter(1, 300), asyncHandler(async (req, res, next) => {
+    // Only check Dropbox when this server copy doesn't know the version asked for.
+    const entry = catalog.getFile(req.params.song, req.params.file);
+    if (entry && (!req.query.rev || req.query.rev === entry.rev)) return next();
+    return songsReady(req, res, next);
+  }), asyncHandler(async (req, res) => {
     const { song, file } = req.params;
     const entry = catalog.getFile(song, file);
     if (!entry) return res.status(404).json({ error: 'File not found' });

@@ -7,31 +7,70 @@ const TEMP_LINK_TTL_MS = 3 * 60 * 60 * 1000; // Dropbox temporary links last 4 h
 
 // Songs are the folders directly under `root` in Dropbox, or one level down inside an album
 // folder (named "Album/Song"). Folders starting with "_" hold app data.
-function createCatalog({ dbx, root = '', log }) {
+function createCatalog({ dbx, root = '', log, minSyncGapMs = 1000 }) {
   let songs = new Map();
   let lastRefresh = null;
+  let stale = false; // files changed since `songs` was built
+  let entries = new Map(); // every file under root, by lowercase path
+  let cursor = null; // where Dropbox's list of changes continues from
   const tempLinks = new Map();
 
-  async function listAll() {
-    let res = await dbx.filesListFolder({ path: root, recursive: true });
-    const entries = [...res.result.entries];
+  // Brings `entries` up to date, reading only what changed since last time. True if anything did.
+  async function readChanges() {
+    let res;
+    let next = entries;
+    if (cursor) {
+      try {
+        res = await dbx.filesListFolderContinue({ cursor });
+      } catch (err) {
+        if (err.status !== 409) throw err;
+        log.warn('dropbox cursor expired, reading the whole folder again');
+      }
+    }
+    if (!res) {
+      res = await dbx.filesListFolder({ path: root, recursive: true });
+      next = new Map();
+    }
+    const changes = [...res.result.entries];
     while (res.result.has_more) {
       res = await dbx.filesListFolderContinue({ cursor: res.result.cursor });
-      entries.push(...res.result.entries);
+      changes.push(...res.result.entries);
     }
-    return entries;
+    for (const e of changes) {
+      if (e['.tag'] === 'file') next.set(e.path_lower, e);
+      else if (e['.tag'] === 'deleted') {
+        // A deleted folder is one entry that stands for everything in it.
+        for (const p of next.keys()) if (p === e.path_lower || p.startsWith(`${e.path_lower}/`)) next.delete(p);
+      }
+    }
+    const changed = changes.length > 0 || next !== entries;
+    entries = next;
+    cursor = res.result.cursor;
+    return changed;
   }
 
   async function loadMeta(song, previous) {
     const infoName = [...song.files.keys()].find(isInfo);
-    if (!infoName) return null;
+    if (!infoName) return;
     const info = song.files.get(infoName);
-    if (previous && previous.infoRev === info.rev) return previous.meta;
+    if (previous && previous.infoRev === info.rev) {
+      song.meta = previous.meta;
+      song.infoRev = info.rev;
+      return;
+    }
+    let res;
     try {
-      const res = await dbx.filesDownload({ path: info.path });
+      res = await dbx.filesDownload({ path: info.path });
+    } catch (err) {
+      log.warn('could not download song info', { song: song.name, error: err.message });
+      song.retry = true; // may work next time, unlike a file that can't be read
+      return;
+    }
+    song.infoRev = info.rev;
+    try {
       const dat = JSON.parse(Buffer.from(res.result.fileBinary).toString('utf8'));
       const parsed = readInfo(dat);
-      return {
+      song.meta = {
         title: parsed.title,
         artist: parsed.artist,
         mapper: parsed.mapper,
@@ -42,15 +81,18 @@ function createCatalog({ dbx, root = '', log }) {
       };
     } catch (err) {
       log.warn('could not read song info', { song: song.name, error: err.message });
-      return null;
     }
   }
 
   async function refresh() {
-    const entries = await listAll();
+    const changed = await readChanges();
+    stale ||= changed; // kept if building the list fails below
+    if (!stale && ![...songs.values()].some((s) => s.retry)) {
+      lastRefresh = new Date();
+      return;
+    }
     const next = new Map();
-    for (const e of entries) {
-      if (e['.tag'] !== 'file') continue;
+    for (const e of entries.values()) {
       const parts = e.path_display.slice(root.length + 1).split('/');
       if (parts.length < 2 || parts.length > 3 || parts.slice(0, -1).some((p) => p.startsWith('_'))) continue;
       const file = parts.pop();
@@ -67,15 +109,32 @@ function createCatalog({ dbx, root = '', log }) {
       if (hasInfo(parent)) next.delete(song.name);
       else next.delete(song.album);
     }
-    for (const song of next.values()) {
-      song.meta = await loadMeta(song, songs.get(song.name));
-      const info = [...song.files.entries()].find(([f]) => f.toLowerCase() === 'info.dat');
-      song.infoRev = info ? info[1].rev : null;
+    const all = [...next.values()];
+    for (let i = 0; i < all.length; i += 10) {
+      await Promise.all(all.slice(i, i + 10).map((song) => loadMeta(song, songs.get(song.name))));
     }
     songs = next;
+    stale = false;
     tempLinks.clear(); // links can point at old revisions of re-uploaded files
     lastRefresh = new Date();
     log.info('song catalog refreshed', { songs: songs.size });
+  }
+
+  // Catches up with Dropbox. Callers share one check, and at most one starts per `minSyncGapMs`.
+  let running = null;
+  let lastSync = -Infinity;
+  function sync() {
+    if (!running && Date.now() - lastSync >= minSyncGapMs) {
+      running = safeRefresh().finally(() => { running = null; lastSync = Date.now(); });
+    }
+    return running || Promise.resolve(true);
+  }
+
+  // Always starts a new check, so it sees everything uploaded before the call.
+  async function refreshNow() {
+    await running;
+    lastSync = -Infinity;
+    return sync();
   }
 
   let markReady;
@@ -99,13 +158,23 @@ function createCatalog({ dbx, root = '', log }) {
     return Promise.race([ready.then(() => true), timeout]).finally(() => clearTimeout(timer));
   }
 
-  function start(intervalMs) {
-    safeRefresh();
-    if (intervalMs > 0) setInterval(safeRefresh, intervalMs).unref();
+  // Catches up with Dropbox, but a slow Dropbox holds a request for 3 seconds at most.
+  function catchUp() {
+    let timer;
+    const timeout = new Promise((resolve) => { timer = setTimeout(resolve, 3000); });
+    return Promise.race([sync(), timeout]).finally(() => clearTimeout(timer));
   }
 
+  function start(intervalMs) {
+    sync();
+    if (intervalMs > 0) setInterval(sync, intervalMs).unref();
+  }
+
+  // A song whose Info.dat or audio has not arrived yet is still uploading, so it is left out.
+  const isUploaded = (song) => hasInfo(song) && (!song.meta || song.files.has(song.meta.audio));
+
   function list() {
-    return [...songs.values()].map((s) => ({
+    return [...songs.values()].filter(isUploaded).map((s) => ({
       name: s.name,
       album: s.album,
       filenames: [...s.files.keys()],
@@ -125,7 +194,9 @@ function createCatalog({ dbx, root = '', log }) {
   return {
     start,
     whenReady,
-    refresh: safeRefresh,
+    sync,
+    catchUp,
+    refresh: refreshNow,
     list,
     tempLink,
     getSong: (name) => songs.get(name) || null,

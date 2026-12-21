@@ -35,20 +35,45 @@ function fakeDropbox() {
     ['/Lone_Digger/song.egg', 'audio'],
     ['/Other/Info.dat', 'not json'],
   ]);
+  const snapshot = () => [...files.keys(), '/_beatmouse/scores.json'].map((p) => [p, dbx.revs[p] || `rev-${p.length}`]);
+  const fileEntry = ([p, rev]) => ({ '.tag': 'file', path_display: p, path_lower: p.toLowerCase(), rev });
+  // Like Dropbox: pages of entries, and a final cursor that later returns only what changed since.
+  const page = (entries, seen) => ({ result: { entries: entries.slice(0, 3), has_more: entries.length > 3, cursor: { rest: entries.slice(3), seen } } });
   const dbx = {
     files,
+    revs: {},
     uploads: [],
+    calls: { list: 0, changes: 0 },
     failList: false,
+    failDownloads: false,
+    resetCursor: false,
     async filesListFolder() {
+      dbx.calls.list++;
       if (dbx.failList) throw new Error('dropbox down');
-      const entries = [...files.keys()].map((p) => ({ '.tag': 'file', path_display: p, rev: `rev-${p.length}` }));
-      entries.push({ '.tag': 'folder', path_display: '/_beatmouse' }, { '.tag': 'file', path_display: '/_beatmouse/scores.json', rev: 'x' });
-      return { result: { entries: entries.slice(0, 3), has_more: true, cursor: entries.slice(3) } };
+      const now = snapshot();
+      return page([{ '.tag': 'folder', path_display: '/_beatmouse', path_lower: '/_beatmouse' }, ...now.map(fileEntry)], now);
     },
     async filesListFolderContinue({ cursor }) {
-      return { result: { entries: cursor, has_more: false } };
+      dbx.calls.changes++;
+      if (dbx.failList) throw new Error('dropbox down');
+      if (dbx.resetCursor) {
+        dbx.resetCursor = false;
+        throw Object.assign(new Error('reset'), { status: 409, error: { error_summary: 'reset/..' } });
+      }
+      if (cursor.rest.length) return page(cursor.rest, cursor.seen);
+      const now = snapshot();
+      const before = new Map(cursor.seen);
+      const paths = new Set(now.map(([p]) => p));
+      // Deleting a whole folder is reported as one entry for the folder.
+      const gone = [...before.keys()].filter((p) => !paths.has(p)).map((p) => {
+        const dir = p.slice(0, p.lastIndexOf('/'));
+        const path = [...paths].some((q) => q.startsWith(dir + '/')) ? p : dir;
+        return { '.tag': 'deleted', path_display: path, path_lower: path.toLowerCase() };
+      });
+      return page([...gone, ...now.filter(([p, rev]) => before.get(p) !== rev).map(fileEntry)], now);
     },
     async filesDownload({ path }) {
+      if (dbx.failDownloads) throw new Error('dropbox busy');
       if (!files.has(path)) {
         const err = new Error('not found');
         err.error = { error_summary: 'path/not_found/..' };
@@ -82,7 +107,7 @@ let server, base, dbx, scores, likes, users, fetchCalls;
 
 async function start({ failUpstream = false } = {}) {
   dbx = fakeDropbox();
-  const catalog = createCatalog({ dbx, log: quiet });
+  const catalog = createCatalog({ dbx, log: quiet, minSyncGapMs: 0 });
   catalog.start(0);
   await catalog.whenReady(1000);
   scores = createScores({ dbx, path: '/_beatmouse/scores.json', log: quiet, saveDelayMs: 0 });
@@ -169,6 +194,74 @@ test('song list waits for Dropbox and recovers after a failed first load', async
   assert.equal(await catalog.refresh(), true);
   assert.equal(await catalog.whenReady(50), true);
   assert.equal(catalog.list().length, 2);
+});
+
+const addSong = (d, name) => {
+  d.files.set(`/${name}/Info.dat`, JSON.stringify({ ...info, _songName: name }));
+  d.files.set(`/${name}/Expert.dat`, EXPERT);
+  d.files.set(`/${name}/song.egg`, 'audio');
+};
+const listedNames = async () => (await (await fetch(`${base}/api/songs`)).json()).map((s) => s.name).sort();
+
+test('a song added to Dropbox is in the next song list, asking Dropbox only for changes', async () => {
+  addSong(dbx, 'Fresh');
+  assert.deepEqual(await listedNames(), ['Fresh', 'Lone_Digger', 'Other']);
+  assert.equal(dbx.calls.list, 1);
+});
+
+test('a song deleted from Dropbox leaves the next song list', async () => {
+  for (const p of [...dbx.files.keys()]) if (p.startsWith('/Lone_Digger/')) dbx.files.delete(p);
+  assert.deepEqual(await listedNames(), ['Other']);
+});
+
+test('a server copy that has not seen a new song yet still serves its files, runs and likes', async () => {
+  addSong(dbx, 'Fresh');
+  assert.equal((await fetch(`${base}/api/songs/Fresh/files/Expert.dat`)).status, 200);
+  addSong(dbx, 'Fresher');
+  assert.equal((await post('/api/runs', { song: 'Fresher', difficulty: 'Expert' }, cookieFor('5'))).status, 200);
+  addSong(dbx, 'Freshest');
+  const like = await fetch(`${base}/api/likes/Freshest`, { method: 'PUT', headers: { 'content-type': 'application/json', cookie: cookieFor('5') }, body: '{"liked":true}' });
+  assert.equal(like.status, 200);
+});
+
+test('a song still uploading is not listed until its audio is there', async () => {
+  dbx.files.set('/Slow/Expert.dat', EXPERT);
+  assert.ok(!(await listedNames()).includes('Slow'));
+  dbx.files.set('/Slow/Info.dat', JSON.stringify(info));
+  assert.ok(!(await listedNames()).includes('Slow'));
+  dbx.files.set('/Slow/song.egg', 'audio');
+  assert.ok((await listedNames()).includes('Slow'));
+});
+
+test('an Info.dat that failed to download is tried again', async () => {
+  dbx.failDownloads = true;
+  addSong(dbx, 'Fresh');
+  await listedNames();
+  dbx.failDownloads = false;
+  const songs = await (await fetch(`${base}/api/songs`)).json();
+  assert.equal(songs.find((s) => s.name === 'Fresh').meta.title, 'Fresh');
+});
+
+test('the song list survives a Dropbox outage and an expired cursor', async () => {
+  dbx.failList = true;
+  assert.deepEqual(await listedNames(), ['Lone_Digger', 'Other']);
+  dbx.failList = false;
+  dbx.resetCursor = true;
+  addSong(dbx, 'Fresh');
+  dbx.files.delete('/Other/Info.dat');
+  assert.deepEqual(await listedNames(), ['Fresh', 'Lone_Digger']);
+  assert.equal(dbx.calls.list, 2);
+});
+
+test('many players asking at once cost one Dropbox call', async () => {
+  const d = fakeDropbox();
+  const catalog = createCatalog({ dbx: d, log: quiet, minSyncGapMs: 60000 });
+  await Promise.all([catalog.sync(), catalog.sync(), catalog.sync()]);
+  await catalog.sync();
+  assert.equal(d.calls.list, 1);
+  addSong(d, 'Fresh');
+  await catalog.refresh(); // the upload page's refresh never waits for the gap
+  assert.ok(catalog.getSong('Fresh'));
 });
 
 // Starts a login and returns the provider's state plus the flow cookie to send back.
