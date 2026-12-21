@@ -204,7 +204,7 @@ function setSongView(view) {
 // The tile row above the search box. Built once the song list has loaded.
 function renderSongViews() {
   const albums = albumNames();
-  if (!['all', 'liked', 'daily', 'beatsaver'].includes(options.song_View) && !albums.includes(options.song_View.slice(6))) options.song_View = 'all';
+  if (!['all', 'liked', 'daily', 'beatsaver', 'beatsage'].includes(options.song_View) && !albums.includes(options.song_View.slice(6))) options.song_View = 'all';
 
   const tile = (view, label, art) => {
     const button = document.createElement('button');
@@ -231,6 +231,7 @@ function renderSongViews() {
     tile('liked', 'Liked', icon('view-icon-heart', HEART_SVG)),
     tile('daily', 'Daily', icon('view-icon-beatsaver', '<span>' + new Date().getDate() + '</span>')),
     tile('beatsaver', 'BeatSaver', icon('view-icon-beatsaver', '<span>BS</span>')),
+    tile('beatsage', 'Beat Sage', icon('view-icon-beatsage', '<span>AI</span>')),
   ];
   for (const album of albums) {
     // The album shows the cover of its first song that has one.
@@ -271,6 +272,7 @@ function filteredSongs() {
 
 function renderSongList() {
   if (options.song_View == 'beatsaver') return renderBeatsaverList();
+  if (options.song_View == 'beatsage') return renderBeatsageList();
   const list = $('song-list');
   list.replaceChildren();
   for (const song of filteredSongs()) {
@@ -365,6 +367,49 @@ function renderBeatsaverList() {
   link.target = '_blank';
   link.rel = 'noopener';
   credit.append(link, ', made by its community of mappers.');
+  list.append(credit);
+}
+
+// The Beat Sage view: make a map from an audio file, then the maps made on this device.
+function renderBeatsageList() {
+  const list = $('song-list');
+  list.replaceChildren();
+  const li = document.createElement('li');
+  const make = textEl('button', 'btn btn-primary btn-sm btn-block', beatsage.making ? 'Mapping ' + beatsage.making.title + '…' : 'Map a song from your device');
+  make.disabled = Boolean(beatsage.making);
+  make.addEventListener('click', () => $('beatsage-file').click());
+  const note = textEl('p', 'muted beatsaver-credit', beatsage.making ? beatsage.step + '. You can play something else while you wait.'
+    : beatsage.error || 'Up to 10 minutes and 30 MB. Use music you have the right to use.');
+  note.setAttribute('role', 'status');
+  li.append(make, note);
+  list.append(li);
+
+  const query = $('song-search').value.trim().toLowerCase();
+  for (const song of beatsage.songs.filter((s) => (s.title + ' ' + s.artist).toLowerCase().includes(query))) {
+    const row = document.createElement('li');
+    row.className = 'song-row';
+    const button = textEl('button', 'song-pick', song.title);
+    button.append(textEl('span', 'muted', song.artist));
+    button.setAttribute('aria-pressed', String(customSong && beatsage.selected == song.id));
+    button.addEventListener('click', async () => {
+      if (loading || downloadingSong) return;
+      await playBeatsageSong(song);
+      renderSongList();
+    });
+    row.append(button);
+    list.append(row);
+  }
+
+  const credit = textEl('li', 'muted beatsaver-credit', 'Your song is sent to ');
+  const link = textEl('a', '', 'Beat Sage');
+  link.href = 'https://beatsage.com';
+  link.target = '_blank';
+  link.rel = 'noopener';
+  const support = textEl('a', '', 'Support them');
+  support.href = 'https://www.patreon.com/beatsage';
+  support.target = '_blank';
+  support.rel = 'noopener';
+  credit.append(link, ', a free AI that makes the map. ', support, '.');
   list.append(credit);
 }
 
@@ -514,7 +559,7 @@ function renderLeaderboard() {
     li.append(name, points);
     list.append(li);
   }
-  const empty = customSong ? (beatsaver.selected ? 'No leaderboard for BeatSaver maps' : 'No leaderboard for songs from your computer')
+  const empty = customSong ? (beatsaver.selected ? 'No leaderboard for BeatSaver maps' : beatsage.selected ? 'No leaderboard for Beat Sage maps' : 'No leaderboard for songs from your computer')
     : leaderboardEntries.length == 0 ? 'No scores yet for ' + (selected_difficulty ? selectedDifficultyLabel() : 'this song') : '';
   $('leaderboard-empty').textContent = empty;
   $('leaderboard-empty').hidden = !empty;

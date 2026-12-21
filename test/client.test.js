@@ -163,6 +163,14 @@ test('the three.js drawing layer keeps p5 camera maths and seeded layouts', () =
   assert.equal(first[0], ((1664525 * 7 + 1013904223) % 4294967296) / 4294967296);
 });
 
+test('Beat Sage song names come from the file name', () => {
+  const el = { addEventListener() {} };
+  const { songFromFileName } = load('beatsage.js', { localStorage: { getItem: () => null }, document: { getElementById: () => el } }, 'songFromFileName');
+  const name = (f) => ({ ...songFromFileName(f) });
+  assert.deepEqual(name('Caravan Palace - Lone_Digger.v2.mp3'), { artist: 'Caravan Palace', title: 'Lone Digger.v2' });
+  assert.deepEqual(name('demo.wav'), { artist: 'Unknown artist', title: 'demo' });
+});
+
 test('the open menu picks up new songs and keeps the selected one', async () => {
   const song = (name, rev = '1') => ({ name, filenames: ['Info.dat'], revs: { 'Info.dat': rev }, meta: { title: name, difficulties: ['Expert'] } });
   let served = [song('A'), song('B')];

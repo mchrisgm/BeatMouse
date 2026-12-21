@@ -8,6 +8,7 @@ const asyncHandler = require('express-async-handler');
 const mime = require('mime');
 const { createAuth } = require('./auth');
 const { createRuns } = require('./runs');
+const { createBeatsage } = require('./beatsage');
 const { isSafeSongPath, isUploadableFile } = require('./names');
 
 const limiter = (windowMinutes, limit) =>
@@ -31,8 +32,8 @@ function createApp({ catalog, scores, likes, users, dbx, oauth, google, apple, b
         'script-src': ["'self'", 'https://cdnjs.cloudflare.com', 'https://cdn.jsdelivr.net'],
         'img-src': ["'self'", 'data:', 'blob:', 'https://cdn.discordapp.com', 'https://lh3.googleusercontent.com'],
         'media-src': ["'self'", 'blob:'],
-        // jsdelivr: the service worker caches the CDN scripts. BeatSaver: its map search and zips.
-        'connect-src': ["'self'", 'blob:', 'https://cdn.jsdelivr.net', 'https://*.beatsaver.com'],
+        // jsdelivr: the service worker caches the CDN scripts. BeatSaver: its map search and zips. Beat Sage: finished maps.
+        'connect-src': ["'self'", 'blob:', 'https://cdn.jsdelivr.net', 'https://*.beatsaver.com', 'https://beatsage.com'],
         'upgrade-insecure-requests': secureCookies ? [] : null,
       },
     },
@@ -136,6 +137,25 @@ function createApp({ catalog, scores, likes, users, dbx, oauth, google, apple, b
     if ([song, difficulty, user].some((v) => typeof v !== 'string')) return res.status(400).json({ error: 'song, difficulty and user are required' });
     if (!(await scores.remove(song, difficulty, user))) return res.status(404).json({ error: 'No such score' });
     res.json({ ok: true });
+  }));
+
+  const beatsage = createBeatsage({ fetchImpl, log });
+
+  app.post('/api/beatsage', limiter(10, 5), express.raw({ type: () => true, limit: '30mb' }), asyncHandler(async (req, res) => {
+    const { title, artist } = req.query;
+    if ([title, artist].some((v) => typeof v !== 'string' || !v || v.length > 200)) return res.status(400).json({ error: 'title and artist are required' });
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) return res.status(400).json({ error: 'Empty file' });
+    const id = await beatsage.create(req.body, title, artist);
+    if (!id) return res.status(502).json({ error: 'Beat Sage did not take the song' });
+    res.status(201).json({ id });
+  }));
+
+  app.get('/api/beatsage/:id', limiter(1, 60), asyncHandler(async (req, res) => {
+    if (!beatsage.isJobId(req.params.id)) return res.status(400).json({ error: 'Bad job id' });
+    const status = await beatsage.status(req.params.id);
+    if (!status) return res.status(502).json({ error: 'Could not reach Beat Sage' });
+    res.set('Cache-Control', 'no-store');
+    res.json({ status });
   }));
 
   // Deletes the account: its logins, likes and leaderboard entries, and ends every session.
