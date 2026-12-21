@@ -5,7 +5,7 @@ let userInfo;
 // How far behind the beat line the camera sits, from the Camera distance setting (0 near, 100 far).
 // Near is the old close-up view; far is the view from before the beat line moved closer.
 function cameraDistance() {
-  return 335 + 3 * options.camera_Distance.value;
+  return CONFIG.cameraNear + CONFIG.cameraStep * options.camera_Distance.value;
 }
 
 // 55 degrees tall on landscape screens. Narrow (portrait) screens widen it so the four lanes,
@@ -22,7 +22,8 @@ function applyPerspective() {
 
 function resetCamera() {
   cam = createCamera();
-  cam.camera(0, 0, BEAT_Z + cameraDistance(), 0, 0, 0, 0, 1, 0);
+  // Up is -y: the eye sits CONFIG.eyeHeight above the middle row and looks straight down the track.
+  cam.camera(0, -CONFIG.eyeHeight, BEAT_Z + cameraDistance(), 0, -CONFIG.eyeHeight, 0, 0, 1, 0);
   applyPerspective();
   tiltRotation = 0;
 }

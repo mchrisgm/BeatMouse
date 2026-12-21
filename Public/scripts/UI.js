@@ -17,7 +17,7 @@ const formatTime = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).
 // right under the edge on portrait screens, beside it on landscape ones.
 function placeTimeline() {
   const k = height / 2 / (cameraDistance() * Math.tan(fieldOfView() / 2)); // px per unit at the beat line
-  const edgeY = height / 2 + (TRACK_Y + 10) * k; // bottom of the platform's front face
+  const edgeY = height / 2 + (TRACK_Y + 10 + CONFIG.eyeHeight) * k; // bottom of the platform's front face
   const halfW = 145 * k;
   const portrait = width < height;
   const layout = portrait
