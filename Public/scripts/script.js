@@ -41,6 +41,7 @@ async function preload() {
   userInfo = me.user || null;
   loginProviders = me.providers || [];
   loggedIn = Boolean(userInfo);
+  if (loggedIn) await loadAccountOptions();
   renderAccount();
 
   // Songs with no one-saber difficulty can't be played here, so they are not listed.

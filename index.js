@@ -7,6 +7,7 @@ const { createCatalog } = require('./server/catalog');
 const { createScores } = require('./server/scores');
 const { createLikes } = require('./server/likes');
 const { createUsers } = require('./server/users');
+const { openDatabase } = require('./server/db');
 const { createApp } = require('./server/app');
 
 const env = process.env;
@@ -27,9 +28,14 @@ const loginConfigured = env.JWTPASS && (oauth || ((google || apple) && baseUrl))
 if (!loginConfigured) log.warn('No login is configured (JWTPASS plus Discord, Google or Apple), login and leaderboards are off');
 
 const catalog = createCatalog({ dbx, root: songsRoot, log });
-const scores = createScores({ dbx, path: `${songsRoot}/_beatmouse/scores.json`, log });
-const likes = createLikes({ dbx, path: `${songsRoot}/_beatmouse/likes.json`, log });
-const users = createUsers({ dbx, path: `${songsRoot}/_beatmouse/users.json`, log });
+// Scores, likes, accounts and settings live in Postgres when DATABASE_URL is set. On its first boot
+// the database copies in the old _beatmouse/*.json files from Dropbox, which stay as a backup.
+const savedDir = `${songsRoot}/_beatmouse`;
+const db = env.DATABASE_URL ? openDatabase({ url: env.DATABASE_URL, dbx, dir: savedDir, log }) : null;
+if (!db) log.warn('DATABASE_URL is not set, saving to JSON files in Dropbox (fine for one local server only)');
+const scores = db ? db.scores : createScores({ dbx, path: `${savedDir}/scores.json`, log });
+const likes = db ? db.likes : createLikes({ dbx, path: `${savedDir}/likes.json`, log });
+const users = db ? db.users : createUsers({ dbx, path: `${savedDir}/users.json`, log });
 
 const app = createApp({
   catalog,
@@ -56,6 +62,7 @@ async function shutdown(signal) {
   log.info('shutting down', { signal });
   server.close();
   await Promise.all([scores.flush(), likes.flush(), users.flush()]);
+  if (db) await db.close();
   process.exit(0);
 }
 process.on('SIGTERM', shutdown);

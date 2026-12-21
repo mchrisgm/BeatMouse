@@ -150,6 +150,19 @@ function createApp({ catalog, scores, likes, users, dbx, oauth, google, apple, b
     res.json({ likes: await likes.set(req.user.id, req.params.song, req.body.liked) });
   }));
 
+  // The game's options, so a logged-in player gets the same settings on every device.
+  app.get('/api/settings', limiter(1, 60), auth.requireUser, asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ settings: await users.getSettings(req.user.id) });
+  }));
+
+  app.put('/api/settings', limiter(1, 60), auth.requireUser, express.json({ limit: '16kb' }), asyncHandler(async (req, res) => {
+    const { settings } = req.body;
+    if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return res.status(400).json({ error: 'settings must be an object' });
+    await users.setSettings(req.user.id, settings);
+    res.status(204).end();
+  }));
+
   app.put('/api/songs/:song/files/:file', limiter(10, 300), auth.requireAdmin,
     express.raw({ type: () => true, limit: '60mb' }),
     asyncHandler(async (req, res) => {

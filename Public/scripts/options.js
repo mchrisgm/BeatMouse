@@ -15,7 +15,38 @@ function loadOptions() {
   saveOptions();
 }
 
+let optionsUploadTimer = null;
 function saveOptions() {
   localStorage.setItem('options', JSON.stringify(options));
+  if (!loggedIn) return;
+  // Sliders save on every step, so send the settings once they stop changing.
+  clearTimeout(optionsUploadTimer);
+  optionsUploadTimer = setTimeout(uploadOptions, 1500);
+}
+
+function uploadOptions() {
+  apiFetch('/api/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ settings: options }),
+  }).catch((e) => console.error(e));
+}
+
+// A logged-in player's saved settings win over this device's; with none saved yet, this device's are kept.
+async function loadAccountOptions() {
+  try {
+    const res = await apiFetch('/api/settings');
+    if (!res.ok) throw new Error('Could not load settings (' + res.status + ')');
+    const saved = (await res.json()).settings;
+    if (saved && saved.app_version == version) {
+      options = saved;
+      for (const key in default_options) options[key] ??= default_options[key];
+      localStorage.setItem('options', JSON.stringify(options));
+    } else {
+      uploadOptions();
+    }
+  } catch (e) {
+    console.error(e);
+  }
 }
 //----------------------------------------------------------------------------------------
