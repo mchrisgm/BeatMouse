@@ -23,7 +23,7 @@ Put these in a `.env` file in the project root (it is git-ignored):
 | `PORT` | Port to listen on (optional, default `3000`) |
 | `DBX_KEY`, `DBX_SECRET`, `DBX_REFRESH` | Dropbox app key, secret and refresh token for the song folder |
 | `DBX_SONGS_PATH` | Dropbox folder that holds the songs (optional, default the app folder root) |
-| `SONG_REFRESH_MINUTES` | How often to re-read the song list from Dropbox (optional, default `5`, `0` turns it off) |
+| `SONG_REFRESH_MINUTES` | How often to check Dropbox for changes when nobody is asking for songs (optional, default `5`, `0` turns it off) |
 | `CLIENT_ID`, `CLIENT_SECRET`, `REDIRECT_URI` | Discord OAuth2 application. `REDIRECT_URI` is `https://<your host>/discord` and must also be added under Redirects in the Discord developer portal |
 | `JWTPASS` | Long random secret used to sign login sessions. Changing it logs everyone out |
 | `DATABASE_URL` | Postgres connection string for scores, likes, accounts and settings (Replit's built-in database sets it). Without it they are saved as JSON files in Dropbox, which is only safe with one server process |
@@ -42,7 +42,7 @@ Each folder directly under the songs folder is one song, in Beat Saber format: a
 
 To group songs into an album, put their song folders inside one folder named after the album (`Neon Nights/Midnight Drive/Info.dat`). Albums show as tiles above the song list, next to All songs (A to Z) and Liked. The upload page has an optional Album box that does the same.
 
-The server reads the song list and each `Info.dat` on startup and every few minutes after that. The client downloads a song's files when it is selected, and the browser caches each file version, so replaying a song loads instantly.
+The server reads the song list and each `Info.dat` on startup, then asks Dropbox only for what changed whenever a player asks for the song list. An open menu asks every 10 seconds, so a new song shows up within seconds of Dropbox finishing the upload. A song is listed once its `Info.dat` and audio file are both there. The client downloads a song's files when it is selected, and the browser caches each file version, so replaying a song loads instantly.
 
 Admins (see `ADMIN_IDS`) can add songs at `/upload.html` by picking a song zip. Anyone can play a song zip from their own disk with **Custom Song** in the song list; nothing is uploaded for that.
 

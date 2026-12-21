@@ -15,6 +15,9 @@ const missing = ['DBX_KEY', 'DBX_SECRET', 'DBX_REFRESH'].filter((k) => !env[k]);
 if (missing.length) log.warn('Dropbox is not configured, songs will not load', { missing });
 
 const dbx = new Dropbox({ clientId: env.DBX_KEY, clientSecret: env.DBX_SECRET, refreshToken: env.DBX_REFRESH });
+// A connection that died while the host was asleep never answers, which would stop song updates for good.
+const dropboxFetch = dbx.fetch;
+dbx.fetch = dbx.auth.fetch = (url, options) => dropboxFetch(url, { ...options, timeout: url.endsWith('/files/upload') ? 0 : 20000 });
 const songsRoot = (env.DBX_SONGS_PATH || '').replace(/\/+$/, '');
 
 // Login callbacks live on this site's own address, taken from BASE_URL or the Discord REDIRECT_URI.

@@ -26,18 +26,55 @@ const getSong = async (song) => {
 const songFile = (song, file) => (Native ? cachedSongFile(song, file, songFileUrl(song, file)) : fetchBlob(songFileUrl(song, file)));
 const getAudio = songFile;
 
+let songListText = "";
+
+const fetchList = async () => {
+  const res = await apiFetch("/api/songs");
+  if (!res.ok) throw new Error(`Could not load the song list (${res.status})`);
+  const list = await res.json();
+  songListText = JSON.stringify(list);
+  if (Native) localStorage.setItem("songList", songListText);
+  return list;
+};
+
 const getList = async () => {
   try {
-    const res = await apiFetch("/api/songs");
-    if (!res.ok) throw new Error(`Could not load the song list (${res.status})`);
-    const list = await res.json();
-    if (Native) localStorage.setItem("songList", JSON.stringify(list));
-    return list;
+    return await fetchList();
   } catch (e) {
     if (Native) return offlineSongs();
     throw e;
   }
 };
+
+// Songs with no one-saber difficulty can't be played here, so they are not listed.
+const playableSongs = (list) => list.filter((s) => !s.meta || s.meta.difficulties.length > 0).sort(byTitle);
+
+// Picks up songs added to Dropbox while the menu is open.
+async function refreshSongs() {
+  const busy = () => document.hidden || !prld || canvasState != MENU || loading || downloadingSong;
+  if (busy()) return;
+  const before = songListText;
+  let list;
+  try {
+    list = await fetchList();
+  } catch (e) {
+    return; // offline or a hiccup: keep the list, the next check may work
+  }
+  if (songListText == before) return;
+  if (busy()) {
+    songListText = before; // a song started meanwhile, so apply it on a later check
+    return;
+  }
+  songs = playableSongs(list);
+  const old = selected_Song;
+  const selected = old ? songs.find((s) => s.name == old.name) : songs[0];
+  if (selected) selected_Song = selected;
+  renderSongViews();
+  renderSongList();
+  if (selected && !customSong && (!old || JSON.stringify(old.revs) != JSON.stringify(selected.revs))) await loadSong(selected);
+}
+setInterval(refreshSongs, 10000);
+document.addEventListener("visibilitychange", refreshSongs);
 
 // { user, providers } from the server; nobody logged in when it can't be reached.
 const getMe = async () => {
