@@ -74,6 +74,15 @@ The `Procfile` runs `npm start`, so the app runs as-is on Heroku-style hosts. It
 
 Logs are one JSON object per line. CI runs the tests on every pull request.
 
+## Phone apps (Capacitor)
+
+`ios/` and `android/` wrap the published site (`server.url` in `capacitor.config.json`) in a native shell, so the app always runs the live game and adds native haptics on every cut. Changing the web game needs no app rebuild; changing plugins or the config does. The Capacitor CLI needs Node 24+.
+
+- iPhone: on a Mac with Xcode, `npm ci && npx cap sync ios && npx cap open ios`, pick your team under Signing, then run on a plugged-in phone. TestFlight/App Store needs the paid Apple developer account.
+- Android: `npm ci && npx cap sync android && npx cap open android` in Android Studio.
+
+If the site moves, update `server.url` and run `npx cap sync`.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
