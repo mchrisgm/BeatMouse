@@ -692,6 +692,8 @@ function syncUi() {
   });
   setIfChanged('paused', inGame && !intro && (paused || (!sp && !betweenSongs)), (show) => { $('pause').hidden = !show; });
 
+  syncTutorial();
+
   setIfChanged('saveStatus', saveStatus, (text) => { $('results-best').textContent = text; });
 
   if (inGame) {
@@ -699,7 +701,7 @@ function syncUi() {
       $('hud-energy-fill').style.transform = `scaleX(${v / 100})`;
       $('hud-energy').classList.toggle('low', v <= 25);
     });
-    if (practice && practice.builtIn) setIfChanged('tip', builtInTip(songTime()), (text) => { $('hud-tip').textContent = text; });
+    if (practice && practice.builtIn) setIfChanged('tip', builtInTip(), (text) => { $('hud-tip').textContent = text; $('hud-tip').hidden = !text; });
     if (endless) setIfChanged('tip', betweenSongs ? `Next: ${endless.title}` : '', (text) => { $('hud-tip').textContent = text; $('hud-tip').hidden = !text; });
     setIfChanged('accuracy', judged ? Math.floor(runAccuracy()) : 100, (v) => { $('hud-accuracy').textContent = v + '%'; });
     setIfChanged('mode', modeText(), (text) => { $('hud-mode').textContent = text; $('hud-mode').hidden = !text; });
@@ -733,6 +735,7 @@ function modeText() {
 // Set once per run: energy only shows when it can run out.
 function startHud() {
   delete uiCache.tip;
+  document.body.classList.toggle('in-tutorial', Boolean(tutorial));
   $('hud-energy').hidden = Boolean(practice) || runModifiers.includes('noFail') || runModifiers.includes('oneLife');
   $('hud-tip').hidden = !practice || !practice.builtIn;
 }

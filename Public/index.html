@@ -278,10 +278,31 @@
       </div>
       <div id="joystick" class="joystick touch-control touch-only" aria-hidden="true">
         <div id="joystick-knob" class="joystick-knob"></div>
+        <div class="joystick-hint"></div>
       </div>
     </section>
 
     <p id="hud-tip" class="hud-tip" hidden aria-live="polite"></p>
+
+    <div id="guide" class="guide" hidden aria-hidden="true">
+      <span class="guide-hand">
+        <span class="guide-finger touch-only"></span>
+        <svg class="guide-mouse mouse-only" viewBox="0 0 24 24"><path d="M4 2v18l5-5 3 7 3.4-1.4-3-6.8H20z"/></svg>
+      </span>
+    </div>
+    <p id="step-hint" class="step-hint mouse-only" hidden aria-hidden="true"><kbd data-key="right"></kbd><span>›</span><span>›</span><span>›</span></p>
+
+    <section id="lesson" class="screen overlay touch-control" hidden aria-labelledby="lesson-title">
+      <div class="card card-wide">
+        <p id="lesson-step" class="card-kicker"></p>
+        <h2 id="lesson-title" class="card-title"></h2>
+        <p id="lesson-text" class="lesson-text"></p>
+        <div class="button-row">
+          <button id="lesson-leave" class="btn btn-ghost">Leave</button>
+          <button id="lesson-next" class="btn btn-primary btn-lg" aria-describedby="lesson-text">Got it</button>
+        </div>
+      </div>
+    </section>
 
     <p id="countdown" class="countdown" hidden aria-live="assertive"></p>
 
@@ -323,7 +344,7 @@
 
   <dialog id="welcome" class="card" aria-labelledby="welcome-title">
     <h2 id="welcome-title" class="card-title">New here?</h2>
-    <p>Learn to play in 45 seconds. You can find the tutorial later in Settings, under Misc.</p>
+    <p>Learn to play in about a minute, at your own pace. You can find the tutorial later in Settings, under Misc.</p>
     <div class="button-row">
       <button class="btn btn-ghost" data-close>Skip</button>
       <button id="welcome-play" class="btn btn-primary">Play tutorial</button>

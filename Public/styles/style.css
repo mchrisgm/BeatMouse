@@ -2072,6 +2072,83 @@ body.touch .mouse-only {
   pointer-events: none;
 }
 
+/* The tutorial shows only what it teaches: big text, no score. */
+.in-tutorial .hud-tip { font-size: clamp(2.2rem, 4.5vmin + 0.7rem, 3.2rem); text-wrap: balance; background: rgba(8, 12, 20, 0.9); }
+.in-tutorial .hud-score-block, .in-tutorial .hud-multi, .in-tutorial .hud-timeline { visibility: hidden; }
+.card .lesson-text { margin: 12px 0; font: normal clamp(2rem, 3vmin + 1rem, 2.5rem)/1.2 var(--font-display); text-wrap: balance; }
+
+/* How to swing: an arrow the hand moves along. Its left end sits where the swing starts, see syncTutorial. */
+.guide {
+  --colour: #ffd84d;
+  position: absolute;
+  top: -5px;
+  left: 0;
+  height: 10px;
+  background: linear-gradient(90deg, var(--colour) 33%, transparent 33% 67%, var(--colour) 67%); /* the gap keeps the block's own arrow in view */
+  filter: drop-shadow(0 0 2px #05040d) drop-shadow(0 0 8px var(--colour));
+  transform-origin: 0 5px;
+}
+.guide::after {
+  content: '';
+  position: absolute;
+  right: -20px;
+  top: -13px;
+  border: 18px solid transparent;
+  border-left: 28px solid var(--colour);
+  border-right: 0;
+}
+.guide.to-safety { --colour: #4ade80; background: var(--colour); }
+.guide.to-safety::after {
+  right: calc(var(--spot) / -2);
+  top: calc(5px - var(--spot) / 2);
+  box-sizing: border-box;
+  width: var(--spot);
+  height: var(--spot);
+  border: 5px solid var(--colour);
+  border-radius: 50%;
+  background: rgba(74, 222, 128, 0.25);
+}
+.guide-hand { position: absolute; z-index: 1; left: 0; top: 5px; animation: guide-move 1.6s ease-in-out infinite; }
+.guide-finger {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  margin: -22px;
+  box-sizing: border-box;
+  border: 4px solid #fff;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.45);
+}
+.guide-mouse { position: absolute; width: 44px; height: 44px; transform-origin: 7px 4px; margin: -4px -7px; transform: rotate(var(--upright)); fill: #fff; stroke: #05040d; stroke-width: 1.5; }
+@keyframes guide-move {
+  0%, 15% { left: 0; opacity: 1; }
+  70%, 85% { left: 100%; opacity: 1; }
+  100% { left: 100%; opacity: 0; }
+}
+
+.step-hint {
+  position: absolute;
+  bottom: calc(var(--safe-b) + 12vh);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  transform: translateX(-50%);
+  color: #ffd84d;
+  font: normal 5rem/1 var(--font-display);
+}
+.step-hint kbd { padding: 0.15em 0.5em 0; border: 3px solid currentColor; border-bottom-width: 8px; border-radius: 12px; background: rgba(8, 12, 20, 0.9); font: inherit; font-size: 3rem; white-space: nowrap; }
+.step-hint span { animation: step-blink 1.2s ease-in-out infinite; }
+.step-hint span:nth-of-type(2) { animation-delay: 0.15s; }
+.step-hint span:nth-of-type(3) { animation-delay: 0.3s; }
+@keyframes step-blink { 50% { opacity: 0.2; } }
+
+.joystick-hint { display: none; position: absolute; inset: 32%; border: 4px solid #ffd84d; border-radius: 50%; pointer-events: none; animation: thumb-right 1.6s ease-in-out infinite; }
+.joystick.show-right { border: 3px solid #ffd84d; box-shadow: 0 0 24px #ffd84d; }
+.joystick.show-right .joystick-hint { display: block; }
+@keyframes thumb-right { 0%, 15% { transform: none; opacity: 1; } 60%, 85% { transform: translateX(130%); opacity: 1; } 100% { transform: translateX(130%); opacity: 0; } }
+
 dialog.card { margin: auto; background: rgb(21, 25, 44); color: var(--text); touch-action: pan-y; }
 dialog.card::backdrop { background: rgba(5, 4, 13, 0.7); }
 dialog.card .setting { text-align: left; margin-top: 14px; }

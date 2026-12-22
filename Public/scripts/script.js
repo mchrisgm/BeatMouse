@@ -124,13 +124,15 @@ function game() {
     }
   }
 
+  if (tutorial && sp && !paused) updateTutorial();
   displayMap();
   drawEffects(sp && !paused);
 
   if (canvasState != GAME) return; // the map can end inside displayMap
 
   if (sp && !paused) {
-    if (!song_audio.isPlaying()) song_audio.play();
+    if (tutorialWaits()) song_audio.pause();
+    else if (!song_audio.isPlaying()) song_audio.play();
     drawTrail();
   } else {
     if (song_audio && song_audio.isPlaying()) song_audio.pause(); // none yet while an endless run's first song loads
@@ -139,7 +141,7 @@ function game() {
 }
 
 function keyPressed(event) {
-  if (event.code == options.keys.pause && canvasState == GAME && !isTyping()) {
+  if (event.code == options.keys.pause && canvasState == GAME && !isTyping() && $('lesson').hidden) { // Space presses the lesson's button
     paused = true;
     return false;
   }
