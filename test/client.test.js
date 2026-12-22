@@ -158,6 +158,29 @@ test('letting go of the joystick eases the player back to the middle', () => {
   }
 });
 
+test('the keys move the player at the same speed at any frame rate', () => {
+  for (const fps of [30, 60, 120]) {
+    const cam = { eyeX: 0, eyeY: -25, eyeZ: 0, turned: 0, tilt(a) { this.turned += a; }, setPosition(x, y) { this.eyeX = x; this.eyeY = y; } };
+    let keys = ['KeyD', 'ShiftLeft', 'KeyW'];
+    const { player_movement } = load('movement.js', {
+      cam, CONFIG: { eyeHeight: 25, joystickSpeed: 360 }, canvasState: 1, GAME: 1, deltaTime: 1000 / fps, tiltRotation: 0,
+      isTouch: () => false, isTyping: () => false, keycodeIsDown: (k) => keys.includes(k),
+    }, 'player_movement');
+    const run = (seconds) => { for (let i = 0; i < Math.round(fps * seconds); i++) player_movement(); };
+    const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b} at ${fps} fps`);
+    run(0.1);
+    near(cam.eyeX, 36); near(cam.eyeY, 11); near(cam.turned, -0.12);
+    run(0.5);
+    near(cam.eyeX, 50); near(cam.eyeY, 25); near(cam.turned, -0.4);
+    keys = ['KeyQ'];
+    run(0.5);
+    near(cam.eyeX, -25); near(cam.eyeY, -25); near(cam.turned, 0);
+    keys = [];
+    run(0.5);
+    near(cam.eyeX, 0);
+  }
+});
+
 test('every Info.dat environment name gets its own stage', () => {
   const { STAGES, stageFor } = load('environments.js', {}, 'STAGES, stageFor');
   const envs = STAGES.map((s) => s.env);
