@@ -1,5 +1,5 @@
-// Camera speed in units a second, so letting go carries on from the current motion.
-const joystickSpeed = { x: 0, y: 0 };
+// Camera speed in units a second (tilt in radians), so letting go carries on from the current motion.
+const moveSpeed = { x: 0, y: 0, tilt: 0 };
 
 // One frame of easing an offset back to 0 (a critically damped spring): starts gently, slows into place, same at any fps.
 function easeHome(offset, speed, dt) {
@@ -10,90 +10,47 @@ function easeHome(offset, speed, dt) {
   return [(offset + pull * dt) * fade, (v - rate * pull * dt) * fade]; // new offset and speed
 }
 
-// Moves the camera toward where the joystick points: left/right like A/D, down crouches like Shift, up rises.
-// Letting go eases it back to the middle.
-function joystick_movement() {
-  const dt = Math.min(deltaTime, 50) / 1000;
-  if (!dt) return;
-  const most = CONFIG.joystickSpeed * dt;
-  const step = (from, to) => from + Math.max(-most, Math.min(most, to - from));
-  const inGame = canvasState == GAME;
-  const oldX = cam.eyeX, oldY = cam.eyeY + CONFIG.eyeHeight;
-  let x, y;
-  if (inGame && joystick.held) {
-    x = step(oldX, joystick.x * 50);
-    y = step(oldY, joystick.y * (joystick.y > 0 ? 50 : 25));
-    joystickSpeed.x = (x - oldX) / dt;
-    joystickSpeed.y = (y - oldY) / dt;
-  } else {
-    [x, joystickSpeed.x] = easeHome(oldX, joystickSpeed.x, dt);
-    [y, joystickSpeed.y] = easeHome(oldY, joystickSpeed.y, dt);
-  }
+// Moves value toward target for one frame, at rate per second, so it is the same at any fps.
+const stepToward = (value, target, rate, dt) => value + Math.max(-rate * dt, Math.min(rate * dt, target - value));
+
+// Moves the camera toward x and y, offsets from the middle. null means nothing is held: ease back to the middle.
+function movePlayer(targetX, targetY, dt) {
+  const move = (axis, from, target) => {
+    if (target == null) {
+      [from, moveSpeed[axis]] = easeHome(from, moveSpeed[axis], dt);
+      return from;
+    }
+    const to = stepToward(from, target, CONFIG.joystickSpeed, dt);
+    moveSpeed[axis] = (to - from) / dt;
+    return to;
+  };
+  const x = move('x', cam.eyeX, targetX), y = move('y', cam.eyeY + CONFIG.eyeHeight, targetY);
   cam.setPosition(x, y - CONFIG.eyeHeight, cam.eyeZ);
 }
 
+// Left/right like A/D, down crouches like Shift, up rises.
+function joystick_movement(dt) {
+  if (canvasState == GAME && joystick.held) movePlayer(joystick.x * 50, joystick.y * (joystick.y > 0 ? 50 : 25), dt);
+  else movePlayer(null, null, dt);
+}
+
+// A/D step aside, Q/E half as far, Shift crouches, W/S look up and down.
+function keyboard_movement(dt) {
+  const held = (code) => !isTyping() && keycodeIsDown(code);
+  const side = canvasState != GAME ? null : held('KeyA') ? -50 : held('KeyD') ? 50 : held('KeyE') ? 25 : held('KeyQ') ? -25 : null;
+  movePlayer(side, held('ShiftLeft') ? 50 : null, dt);
+
+  // The view eases to its new angle the way the player eases back.
+  const target = held('KeyW') ? -0.4 : held('KeyS') ? 0.4 : 0;
+  const [offset, speed] = easeHome(tiltRotation - target, moveSpeed.tilt, dt);
+  moveSpeed.tilt = speed;
+  cam.tilt(target + offset - tiltRotation);
+  tiltRotation = target + offset;
+}
+
 function player_movement() {
-  if (isTouch()) return joystick_movement();
-  if (!isTyping()) {
-    if (keycodeIsDown('ShiftLeft')) { //Shift
-    if (cam.eyeY + CONFIG.eyeHeight < 50) {
-      cam.setPosition(cam.eyeX, cam.eyeY + 5, cam.eyeZ);
-    }
-  } else {
-    if (cam.eyeY + CONFIG.eyeHeight > 5) {
-      cam.setPosition(cam.eyeX, cam.eyeY - 5, cam.eyeZ);
-    }
-  }
-  if (keycodeIsDown('KeyW')) { //W
-    if (tiltRotation > -0.4) {
-      cam.tilt(-0.02);
-      tiltRotation -= 0.02;
-    }
-  } else if (keycodeIsDown('KeyS')) { //S
-    if (tiltRotation < 0.4) {
-      cam.tilt(0.02);
-      tiltRotation += 0.02;
-    }
-  } else {
-    if (Math.abs(tiltRotation)<0.05) {
-      cam._rotateView(-tiltRotation, 1, 0, 0);
-      tiltRotation = 0;
-    } else {
-      if (tiltRotation > 0.02) {
-        cam._rotateView(-0.02, 1, 0, 0);
-        tiltRotation -= 0.02;
-      } else if (tiltRotation < 0.02) {
-        cam._rotateView(0.02, 1, 0, 0);
-        tiltRotation += 0.02;
-      }
-    }
-  }
-  }
-  
-  if (canvasState == GAME) {
-    if (keycodeIsDown('KeyA')) { //A
-      if (cam.eyeX > -50) {
-        cam.setPosition(cam.eyeX - 5, cam.eyeY, cam.eyeZ);
-      }
-    } else if (keycodeIsDown('KeyD')) { //D
-      if (cam.eyeX < 50) {
-        cam.setPosition(cam.eyeX + 5, cam.eyeY, cam.eyeZ);
-      }
-    } else if (keycodeIsDown('KeyE')) { //E
-      if (cam.eyeX < 25) {
-        cam.setPosition(cam.eyeX + 5, cam.eyeY, cam.eyeZ);
-      }
-    } else if (keycodeIsDown('KeyQ')) { //Q
-      if (cam.eyeX > -25) {
-        cam.setPosition(cam.eyeX - 5, cam.eyeY, cam.eyeZ);
-      }
-    } else {
-      if (cam.eyeX > 5) {
-        cam.setPosition(cam.eyeX - 5, cam.eyeY, cam.eyeZ);
-      }
-      if (cam.eyeX < -5) {
-        cam.setPosition(cam.eyeX + 5, cam.eyeY, cam.eyeZ);
-      }
-    }
-  }
+  const dt = Math.min(deltaTime, 50) / 1000;
+  if (!dt) return;
+  if (isTouch()) joystick_movement(dt);
+  else keyboard_movement(dt);
 }
