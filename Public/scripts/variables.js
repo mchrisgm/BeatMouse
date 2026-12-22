@@ -10,6 +10,9 @@ const ENDSCREEN = 'endscreen';
 
 let canvasState = MENU;
 
+// What each control is on the keyboard, as KeyboardEvent.code. Settings > Controls changes them.
+const DEFAULT_KEYS = { left: 'KeyA', right: 'KeyD', halfLeft: 'KeyQ', halfRight: 'KeyE', duck: 'ShiftLeft', lookUp: 'KeyW', lookDown: 'KeyS', pause: 'Space' };
+
 const default_options = {
   app_version: version,
   song_Name: 'Lone_Digger',
@@ -30,6 +33,16 @@ const default_options = {
   show_Fps: {mode:'toggle',value:false},
   camera_Distance: {mode:'slider',value:50,min:0,max:100,},
   stage: {mode:'select',value:'auto'},
+  background_Dim: {mode:'slider',value:0,min:0,max:90,}, // % darker
+  battery_Saver: {mode:'toggle',value:false},
+  hud_Score: {mode:'toggle',value:true},
+  hud_Combo: {mode:'toggle',value:true},
+  hud_Timeline: {mode:'toggle',value:true},
+  hud_Accuracy: {mode:'toggle',value:false},
+  joystick_Right: {mode:'toggle',value:false},
+  joystick_Size: {mode:'slider',value:100,min:70,max:150,}, // %
+  move_Speed: {mode:'slider',value:100,min:50,max:200,}, // % of CONFIG.joystickSpeed
+  keys: { ...DEFAULT_KEYS },
 }
 
 let options;
@@ -99,6 +112,7 @@ let runModifiers = [];
 let runConfig = CONFIG;
 let hit;
 let noteCount;
+let judged = 0; // notes cut or missed so far
 let runEvents = [];
 let runTicket = null; // a promise of the server's signed start-of-run ticket, needed to save a score
 let comboMulti = 0;

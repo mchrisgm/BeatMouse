@@ -46,7 +46,8 @@ function accuracyPoints(heading, x, y) {
 // ---- gameplay modifiers: a list of CONFIG.scoreMultipliers names ----
 
 // Pairs that contradict each other, or would pay twice for the same thing.
-const MODIFIER_CLASHES = [['noFail', 'oneLife'], ['dots', 'vanish'], ['ghost', 'vanish'], ['slow', 'fast'], ['bigHitbox', 'strict']];
+const MODIFIER_CLASHES = [['noFail', 'oneLife'], ['dots', 'vanish'], ['ghost', 'vanish'], ['slow', 'fast'], ['slow', 'faster'], ['fast', 'faster'],
+  ['bigHitbox', 'strict'], ['bigHitbox', 'smallNotes']];
 const clashesWith = (name) => MODIFIER_CLASHES.filter((pair) => pair.includes(name)).map(([a, b]) => (a == name ? b : a));
 
 function validModifiers(list, config) {
@@ -57,13 +58,15 @@ function validModifiers(list, config) {
 // Rounded to two decimals, so the number on screen is exactly the one applied.
 const scoreMultiplier = (modifiers, config) => Math.round(modifiers.reduce((x, m) => x * config.scoreMultipliers[m], 1) * 100) / 100;
 
-const songSpeed = (modifiers, config) => (modifiers.includes('slow') ? config.slowSpeed : modifiers.includes('fast') ? config.fastSpeed : 1);
+const songSpeed = (modifiers, config) => (modifiers.includes('slow') ? config.slowSpeed : modifiers.includes('fast') ? config.fastSpeed
+  : modifiers.includes('faster') ? config.fasterSpeed : 1);
 
 // CONFIG as a run with these modifiers plays it.
 function modifiedConfig(modifiers, config) {
   const out = { ...config };
   if (modifiers.includes('bigHitbox')) out.hitboxScale = config.bigHitboxScale;
   if (modifiers.includes('strict')) { out.hitboxScale = config.strictHitboxScale; out.cutAngleDegrees = config.strictCutAngleDegrees; }
+  if (modifiers.includes('smallNotes')) out.noteSize = config.smallNoteSize;
   if (modifiers.includes('late')) out.noteAhead = config.lateNoteAhead;
   return out;
 }

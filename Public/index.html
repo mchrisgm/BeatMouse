@@ -10,6 +10,16 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="BeatMouse">
+  <meta name="description" content="Slice blocks to the beat with your mouse or finger. A free rhythm game for phones and computers.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="BeatMouse">
+  <meta property="og:title" content="BeatMouse: slice to the beat">
+  <meta property="og:description" content="Slice blocks to the beat with your mouse or finger. A free rhythm game for phones and computers.">
+  <meta property="og:image" content="https://beatmousegame.replit.app/icons/preview.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Blocks with arrows flying down a neon track, with the BeatMouse logo">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" type="text/css" href="styles/style.css">
   <link rel="icon" href="favicon.png">
@@ -110,9 +120,50 @@
                 <input type="range" id="camera-distance" min="0" max="100">
               </label>
               <label class="setting">
+                <span class="setting-row"><span>Background dim</span><output id="background-dim-value" for="background-dim"></output></span>
+                <input type="range" id="background-dim" min="0" max="90" step="5">
+              </label>
+              <label class="setting">
                 <span class="setting-row"><span>Stage</span></span>
                 <select id="stage-select"><option value="auto">Song's choice</option></select>
               </label>
+              <label class="setting setting-check">
+                <span class="setting-row"><span>Battery saver</span><input type="checkbox" id="battery-saver"></span>
+                <span class="setting-hint">Draws fewer pixels and turns off sparks and glows. Try it if the game stutters.</span>
+              </label>
+              <h3 class="panel-subtitle">While you play, show</h3>
+              <label class="setting setting-check">
+                <span class="setting-row"><span>Score</span><input type="checkbox" id="show-score"></span>
+              </label>
+              <label class="setting setting-check">
+                <span class="setting-row"><span>Combo</span><input type="checkbox" id="show-combo"></span>
+              </label>
+              <label class="setting setting-check">
+                <span class="setting-row"><span>Song timeline</span><input type="checkbox" id="show-timeline"></span>
+              </label>
+              <label class="setting setting-check">
+                <span class="setting-row"><span>Accuracy</span><input type="checkbox" id="show-accuracy"></span>
+              </label>
+            </details>
+            <details class="setting-group">
+              <summary>Controls</summary>
+              <label class="setting">
+                <span class="setting-row"><span>Movement speed</span><output id="move-speed-value" for="move-speed"></output></span>
+                <input type="range" id="move-speed" min="50" max="200" step="10">
+              </label>
+              <div class="touch-only">
+              <label class="setting setting-check">
+                <span class="setting-row"><span>Joystick on the right</span><input type="checkbox" id="joystick-right"></span>
+              </label>
+              <label class="setting">
+                <span class="setting-row"><span>Joystick size</span><output id="joystick-size-value" for="joystick-size"></output></span>
+                <input type="range" id="joystick-size" min="70" max="150" step="5">
+              </label>
+              </div>
+              <div class="mouse-only">
+                <div id="key-list" class="key-list"></div>
+                <button type="button" id="keys-reset" class="btn btn-ghost btn-sm btn-block">Reset keys</button>
+              </div>
             </details>
             <details class="setting-group">
               <summary>Misc</summary>
@@ -129,7 +180,7 @@
               <button type="button" id="tutorial-button" class="btn btn-ghost btn-sm btn-block">Play the tutorial</button>
               <ul class="howto mouse-only">
                 <li>Swing the mouse through each block in the arrow's direction.</li>
-                <li><kbd>Space</kbd> pauses. <kbd>A</kbd> <kbd>D</kbd> dodge, <kbd>Shift</kbd> ducks, <kbd>W</kbd> <kbd>S</kbd> tilt.</li>
+                <li><kbd data-key="pause"></kbd> pauses. <kbd data-key="left"></kbd> <kbd data-key="right"></kbd> dodge, <kbd data-key="duck"></kbd> ducks, <kbd data-key="lookUp"></kbd> <kbd data-key="lookDown"></kbd> tilt.</li>
               </ul>
               <ul class="howto touch-only">
                 <li>Swipe through each block in the arrow's direction.</li>
@@ -183,6 +234,7 @@
               <div class="play-row">
                 <button id="play-button" class="btn btn-primary btn-lg">Play</button>
                 <button id="practice-button" class="btn btn-ghost">Practice</button>
+                <button id="endless-button" class="btn btn-ghost" title="Songs back to back until your energy runs out">Endless</button>
               </div>
               <p id="score-multiplier" class="status score-multiplier" hidden></p>
               <p id="song-status" class="status"></p>
@@ -208,9 +260,10 @@
       </div>
       <div class="hud-top">
         <div class="hud-score-block">
-          <span class="hud-label">Score</span>
+          <span class="hud-label hud-score-label">Score</span>
           <span id="hud-score" class="hud-score">0</span>
           <span class="hud-combo-line"><span id="hud-combo" class="hud-combo">0</span> <span class="hud-label">combo</span></span>
+          <span class="hud-combo-line hud-accuracy"><span id="hud-accuracy" class="hud-combo">100%</span> <span class="hud-label">accuracy</span></span>
           <div id="hud-energy" class="hud-energy"><span class="hud-label">Energy</span><span class="hud-energy-bar"><span id="hud-energy-fill"></span></span></div>
           <span id="hud-mode" class="hud-label" hidden></span>
         </div>
@@ -252,7 +305,9 @@
           <div><span class="hud-label">Good cuts</span><span id="results-cuts" class="stat"></span></div>
           <div><span class="hud-label">Accuracy</span><span id="results-accuracy" class="stat"></span></div>
         </div>
+        <p id="results-challenge" class="results-challenge"></p>
         <p id="results-best" class="muted"></p>
+        <button id="results-login" class="btn btn-ghost btn-sm" hidden>Log in to save it</button>
         <div class="button-row">
           <button id="results-share" class="btn btn-ghost" hidden>Share</button>
           <button id="results-restart" class="btn btn-ghost">Play again</button>
@@ -270,6 +325,27 @@
     <div class="button-row">
       <button class="btn btn-ghost" data-close>Skip</button>
       <button id="welcome-play" class="btn btn-primary">Play tutorial</button>
+    </div>
+  </dialog>
+
+  <dialog id="challenge" class="card" aria-labelledby="challenge-title">
+    <h2 id="challenge-title" class="card-title"></h2>
+    <p id="challenge-song" class="results-song"></p>
+    <p><span class="hud-label">Score to beat</span><span id="challenge-score" class="stat score-color"></span></p>
+    <div class="button-row">
+      <button class="btn btn-ghost" data-close>Not now</button>
+      <button id="challenge-play" class="btn btn-primary">Play</button>
+    </div>
+  </dialog>
+
+  <dialog id="login" class="card" aria-labelledby="login-title">
+    <h2 id="login-title" class="card-title">Log in</h2>
+    <p>Scores you set on this device in the last 7 days go on the leaderboard.</p>
+    <div class="button-stack">
+      <button class="btn btn-ghost" data-provider="apple" hidden>Continue with Apple</button>
+      <button class="btn btn-ghost" data-provider="google" hidden>Continue with Google</button>
+      <button class="btn btn-ghost" data-provider="discord" hidden>Continue with Discord</button>
+      <button class="btn btn-ghost" data-close>Not now</button>
     </div>
   </dialog>
 
@@ -302,6 +378,12 @@
 
   <dialog id="profile" class="card card-wide" aria-labelledby="profile-title">
     <h2 id="profile-title" class="card-title"></h2>
+    <form id="name-form" class="name-form" hidden>
+      <label for="player-name">Player name</label>
+      <input type="text" id="player-name" minlength="2" maxlength="20" required autocomplete="nickname">
+      <button class="btn btn-ghost btn-sm">Save</button>
+      <span id="name-status" class="muted" role="status"></span>
+    </form>
     <div id="profile-stats" class="results-stats profile-stats"></div>
     <h3 class="panel-subtitle">Achievements</h3>
     <ul id="profile-achievements" class="achievements"></ul>
@@ -319,6 +401,7 @@
   <script src="lib/capacitor.js"></script>
   <script src="scripts/config.js"></script>
   <script src="scripts/native.js"></script>
+  <script src="scripts/crash.js"></script>
   <script src="scripts/variables.js"></script>
   <script src="scripts/keyregister.js"></script>
   <script src="scripts/functions.js"></script>
@@ -334,6 +417,7 @@
   <script src="scripts/UI.js"></script>
   <script src="scripts/progress.js"></script>
   <script src="scripts/training.js"></script>
+  <script src="scripts/modes.js"></script>
   <script src="scripts/touch.js"></script>
   <script src="scripts/beatsaver.js"></script>
   <script src="scripts/beatsage.js"></script>

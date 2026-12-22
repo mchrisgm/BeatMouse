@@ -7,6 +7,7 @@ const { createLikes } = require('../server/likes');
 const { createUsers } = require('../server/users');
 const { createApp } = require('../server/app');
 const { createRuns, replay } = require('../server/runs');
+const { playerName } = require('../server/names');
 const { modifiedHeading, noteHeading } = require('../Public/scripts/scoring.js');
 
 const SECRET = 'test-secret';
@@ -392,7 +393,6 @@ test('scores are worked out on the server from a ticketed run log and keep each 
   const events = [cut(0, 100, 5600), cut(0.48, 110, 6400), [240, -1]]; // 100 + 110*2, then a miss
   const run = { ticket: ticketFor('7', 300), events };
   assert.equal((await post('/api/scores', run)).status, 401);
-  assert.equal((await post('/api/runs', { song: 'Lone_Digger', difficulty: 'Expert' })).status, 401);
   const me = cookieFor('7', 'Ana');
 
   // Tickets: only for real songs, signed for this player, and the run can't end before the song does.
@@ -623,6 +623,57 @@ test('a run whose energy ran out is rejected, unless No fail is on', () => {
   assert.match(replay(notes, misses(9)).error, /failed/);
   assert.match(replay(notes, [...misses(8).slice(0, 8), [7.5, -2], ...misses(8).slice(8)]).error, /failed/, 'bombs and walls drain it too');
   assert.equal(replay(notes, misses(9), undefined, ['noFail']).hit, 3);
+});
+
+test('small notes and the much faster song', () => {
+  const { validModifiers, modifiedConfig, songSpeed, scoreMultiplier } = require('../Public/scripts/scoring.js');
+  const { CONFIG } = require('../Public/scripts/config.js');
+  assert.equal(modifiedConfig(['smallNotes'], CONFIG).noteSize, CONFIG.smallNoteSize);
+  assert.equal(songSpeed(['faster'], CONFIG), 1.5);
+  assert.equal(scoreMultiplier(['smallNotes', 'faster'], CONFIG), 1.43);
+  for (const clash of [['faster', 'fast'], ['faster', 'slow'], ['smallNotes', 'bigHitbox']]) assert.equal(validModifiers(clash, CONFIG), false, clash.join());
+});
+
+test("a guest's run counts once, for the account they log in to", async () => {
+  const { ticket } = await (await post('/api/runs', { song: 'Lone_Digger', difficulty: 'Expert' })).json();
+  assert.equal(jwt.decode(ticket).sub, 'guest');
+  const { exp, aud, sub, iat, ...claims } = jwt.decode(ticket);
+  const played = jwt.sign({ ...claims, iat: iat - 300 }, SECRET, { subject: sub, expiresIn: '7d', audience: aud }); // the song has played
+  const run = { ticket: played, events: [cut(0, 100, 5600), cut(0.48, 110, 6400), [240, -1]] };
+  assert.equal((await post('/api/scores', run)).status, 401);
+  assert.deepEqual(await (await post('/api/scores', run, cookieFor('7'))).json(), { improved: true, best: 320 });
+  assert.equal((await post('/api/scores', run, cookieFor('8'))).status, 400, 'not for a second account');
+  assert.equal((await post('/api/scores', run, cookieFor('7'))).status, 200, 'the same account can send it again');
+});
+
+test('players can pick a name, which sticks through logins and shows on their scores', async () => {
+  const setName = (name, cookie) => fetch(`${base}/api/me`, { method: 'PUT', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ name }) });
+  const { state, cookie } = await beginLogin('discord');
+  const login = async (l) => sessionOf(await fetch(`${base}/discord?code=good&state=${l.state}`, { redirect: 'manual', headers: { cookie: l.cookie } })).split(';')[0];
+  const me = await login({ state, cookie });
+  await scores.submit({ song: 'Lone_Digger', difficulty: 'Expert', user: { id: '42', name: 'Old' }, score: 10, hit: 1, notes: 3 });
+  assert.equal((await setName('Zoe', '')).status, 401);
+  assert.equal((await setName('<b>hi</b>', me)).status, 400);
+  for (const bad of ['', 'A', 'x'.repeat(21), 'a\u200bb', '...', 5]) assert.equal(playerName(bad), null, String(bad));
+  assert.deepEqual(await (await setName('  Zoë   K. ', me)).json(), { name: 'Zoë K.' });
+  const nameOf = async (c) => (await (await fetch(`${base}/api/me`, { headers: { cookie: c } })).json()).user.name;
+  assert.equal(await nameOf(me), 'Zoë K.', 'without logging in again');
+  assert.equal((await scores.top('Lone_Digger', 'Expert'))[0].name, 'Zoë K.');
+  assert.equal(await nameOf(await login(await beginLogin('discord'))), 'Zoë K.');
+});
+
+test('browser errors are grouped, for admins only', async () => {
+  const send = (message, stack = 'at draw (/scripts/level.js:12:3)') => post('/api/crashes', { message, stack, screen: 'game', device: 'web x' });
+  assert.equal((await send('TypeError: x')).status, 204);
+  await send('TypeError: x', 'at other (/scripts/level.js:12:9)');
+  await send('RangeError: y');
+  assert.equal((await post('/api/crashes', { stack: 'x' })).status, 400);
+  const list = (cookie) => fetch(`${base}/api/admin/crashes`, { headers: { cookie } });
+  assert.equal((await list(cookieFor('5'))).status, 403);
+  const { crashes } = await (await list(cookieFor('1'))).json();
+  assert.deepEqual(crashes.map((c) => [c.message, c.count]).sort(), [['RangeError: y', 1], ['TypeError: x', 2]]);
+  assert.equal((await fetch(`${base}/api/admin/crashes`, { method: 'DELETE', headers: { cookie: cookieFor('1') } })).status, 204);
+  assert.deepEqual((await (await list(cookieFor('1'))).json()).crashes, []);
 });
 
 test('players get their own rank and their best runs', async () => {

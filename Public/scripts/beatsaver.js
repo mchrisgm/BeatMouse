@@ -102,6 +102,13 @@ async function loadBeatsaverMaps(query) {
   renderSongList();
 }
 
+// Looks up one map by its list name ("beatsaver:<id>"); null when BeatSaver doesn't have it.
+async function findBeatsaverMap(name) {
+  if (beatsaverKnown.get(name)) return beatsaverKnown.get(name);
+  const res = await fetch(`${BEATSAVER_API}/maps/id/${encodeURIComponent(name.slice(BEATSAVER_LIKE.length))}`);
+  return res.ok ? beatsaverMap(await res.json()) : null;
+}
+
 const likedBeatsaverMaps = () => [...likedSongs].map((name) => beatsaverKnown.get(name)).filter(Boolean);
 
 // Fetches the details of liked maps not seen yet. Does nothing when all are known.

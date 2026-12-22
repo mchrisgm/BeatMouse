@@ -4,7 +4,7 @@
 
 let practice = null;
 
-const PRACTICE_IGNORES = ['slow', 'fast', 'oneLife', 'noFail']; // practice has its own speed and can't be failed
+const PRACTICE_IGNORES = ['slow', 'fast', 'faster', 'oneLife', 'noFail']; // practice has its own speed and can't be failed
 
 async function openPractice() {
   stopPreview();
@@ -112,7 +112,7 @@ async function playBuiltIn(builtIn, { title, bpm, beats, map }) {
   stopPreview();
   enterGameScreen();
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
-  const picked = { songFiles, customSong, difficulty: options.song_Difficulty, beatsaver: beatsaver.selected, beatsage: beatsage.selected };
+  const picked = pickedSong();
   const info = {
     _version: '2.0.0', _songName: title, _songAuthorName: 'BeatMouse', _beatsPerMinute: bpm, _songFilename: 'song.ogg',
     _difficultyBeatmapSets: [{ _beatmapCharacteristicName: 'OneSaber', _difficultyBeatmaps: [{ _difficulty: 'Easy', _beatmapFilename: 'Easy.dat', _noteJumpMovementSpeed: 11 }] }],
@@ -129,8 +129,12 @@ async function playBuiltIn(builtIn, { title, bpm, beats, map }) {
   await startMap(practice);
 }
 
+// What is picked in the menu, to put back after a tutorial, calibration or endless run.
+const pickedSong = () => ({ song: selected_Song, songFiles, customSong, difficulty: options.song_Difficulty, beatsaver: beatsaver.selected, beatsage: beatsage.selected });
+
 function restorePicked(picked) {
-  ({ songFiles, customSong } = picked);
+  ({ song: selected_Song, songFiles, customSong } = picked);
+  options.song_Difficulty = picked.difficulty;
   beatsaver.selected = picked.beatsaver;
   beatsage.selected = picked.beatsage;
   if (songFiles) loadSong();

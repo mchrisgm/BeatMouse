@@ -289,6 +289,9 @@ function createCanvas(w, h, density) {
   return _renderer.domElement;
 }
 
+// Changes how many pixels the scene is drawn with, at the same size on screen.
+function setDensity(density) { if (_renderer) _renderer.setPixelRatio(density); }
+
 function resizeCanvas(w, h) {
   _renderer.setSize(w, h);
   width = w; height = h;

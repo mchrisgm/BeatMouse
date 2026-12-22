@@ -23,6 +23,8 @@ function placeTimeline() {
   const layout = portrait
     ? [width / 2 - halfW, edgeY + 10, 2 * halfW]
     : [width / 2 + 155 * k + 24, edgeY - 10 * k, Math.max(120, Math.min(260, width / 2 - halfW - 48))];
+  // Not under a joystick on the right.
+  if (!portrait && isTouch() && options.joystick_Right.value) layout[0] = width - layout[0] - layout[2];
   setIfChanged('timeline', (portrait ? 'p' : 's') + layout.map(Math.round).join(','), () => {
     const el = $('hud-timeline');
     el.classList.toggle('side', !portrait);
@@ -35,17 +37,25 @@ function placeTimeline() {
 const formatScore = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 const displayName = (name) => name.replaceAll('_', ' ');
 
+// Puts the options into the settings panel: at the start, and again when the account's own have loaded.
+const optionViews = [];
+function showOptions() {
+  for (const show of optionViews) show();
+  applyLayout();
+}
+
 function initUi() {
-  for (const [id, key] of [['song-volume', 'song_Volume'], ['slice-volume', 'slice_Volume'], ['camera-distance', 'camera_Distance'], ['song-timing', 'song_Timing']]) {
+  for (const [id, key] of [['song-volume', 'song_Volume'], ['slice-volume', 'slice_Volume'], ['camera-distance', 'camera_Distance'], ['song-timing', 'song_Timing'],
+    ['background-dim', 'background_Dim'], ['joystick-size', 'joystick_Size'], ['move-speed', 'move_Speed']]) {
     const input = $(id);
-    const show = (v) => { $(id + '-value').textContent = key == 'song_Timing' ? `${v < 0 ? '−' : '+'}${Math.abs(v)} ms` : Math.round(v); };
-    input.value = options[key].value;
-    show(options[key].value);
+    const show = (v) => { $(id + '-value').textContent = key == 'song_Timing' ? `${v < 0 ? '−' : '+'}${Math.abs(v)} ms` : Math.round(v) + (PERCENT_OPTIONS.includes(key) ? '%' : ''); };
+    optionViews.push(() => { input.value = options[key].value; show(options[key].value); });
     input.addEventListener('input', () => {
       options[key].value = Number(input.value);
       show(options[key].value);
       if (key == 'song_Volume' && song_audio) song_audio.setVolume(options.song_Volume.value / 100);
       if (key == 'camera_Distance') cam.setPosition(cam.eyeX, cam.eyeY, BEAT_Z + cameraDistance());
+      applyLayout();
       saveOptions();
     });
   }
@@ -57,10 +67,13 @@ function initUi() {
     });
   }
   for (const [id, key] of [['bluetooth-mode', 'bluetooth'], ['light-show', 'light_Show'], ['score-popups', 'score_Popups'],
-    ['cut-effects', 'cut_Effects'], ['song-preview', 'song_Preview'], ['vibration', 'vibration'], ['show-fps', 'show_Fps']]) {
-    $(id).checked = options[key].value;
+    ['cut-effects', 'cut_Effects'], ['song-preview', 'song_Preview'], ['vibration', 'vibration'], ['show-fps', 'show_Fps'],
+    ['battery-saver', 'battery_Saver'], ['joystick-right', 'joystick_Right'],
+    ['show-score', 'hud_Score'], ['show-combo', 'hud_Combo'], ['show-timeline', 'hud_Timeline'], ['show-accuracy', 'hud_Accuracy']]) {
+    optionViews.push(() => { $(id).checked = options[key].value; });
     $(id).addEventListener('change', (e) => {
       options[key].value = e.target.checked;
+      applyLayout();
       saveOptions();
     });
   }
@@ -68,11 +81,14 @@ function initUi() {
   initModifiers();
   initSongSort();
   initTraining();
+  initModes();
+  initKeys();
   $('profile-button').addEventListener('click', openProfile);
+  $('name-form').addEventListener('submit', saveName);
 
   const stageSelect = $('stage-select');
   for (const s of STAGES) stageSelect.add(new Option(s.name, s.id));
-  stageSelect.value = options.stage.value;
+  optionViews.push(() => { stageSelect.value = options.stage.value; });
   stageSelect.addEventListener('change', () => {
     options.stage.value = stageSelect.value;
     saveOptions();
@@ -83,7 +99,8 @@ function initUi() {
     unlockAudio();
     strt = true;
     if (!isTouch()) $('song-search').focus(); // on a phone it would pop up the keyboard
-    welcomeNewPlayer();
+    if (challenge) showChallenge();
+    else welcomeNewPlayer();
   });
   // BeatSaver is searched over the network, so it waits for a pause in typing.
   let searchTimer = null;
@@ -102,11 +119,18 @@ function initUi() {
   $('play-button').addEventListener('click', () => { unlockAudio(); enterGameScreen(); startMap(); });
 
   // The song goes on after the same 3, 2, 1 as at the start.
-  $('pause-continue').addEventListener('click', () => { unlockAudio(); paused = sp = false; intro = true; intro_time = 0; });
-  $('pause-restart').addEventListener('click', () => { unlockAudio(); leaveSong(); startMap(practice); });
+  $('pause-continue').addEventListener('click', () => {
+    unlockAudio();
+    paused = false;
+    if (betweenSongs) return; // the next song starts by itself once it has loaded
+    sp = false;
+    intro = true;
+    intro_time = 0;
+  });
+  $('pause-restart').addEventListener('click', () => { unlockAudio(); leaveSong(); playAgain(); });
   $('pause-menu').addEventListener('click', () => { leaveSong(); returnMenu(); });
   $('results-ok').addEventListener('click', returnMenu);
-  $('results-restart').addEventListener('click', () => { unlockAudio(); startMap(practice); });
+  $('results-restart').addEventListener('click', () => { unlockAudio(); playAgain(); });
 
   // Phones show one menu panel at a time behind tabs; wide screens show all three and hide the tabs.
   for (const tab of document.querySelectorAll('.tabs [role=tab]')) {
@@ -124,14 +148,19 @@ function initUi() {
     if (!res || !res.ok) return alert('Could not delete the account. Try again later.');
     logout();
   });
-  $('results-share').addEventListener('click', () => shareScore(
-    `I scored ${formatScore(score)} (${$('results-grade').textContent}) on ${songInfo.title} in BeatMouse!`));
+  $('results-share').addEventListener('click', async (e) => {
+    const text = endless ? `I scored ${formatScore(score)} in BeatMouse's Endless mode, ${songCount(endless.cleared)}!`
+      : `I scored ${formatScore(score)} (${$('results-grade').textContent}) on ${songInfo.title} in BeatMouse.${rankedSong() ? ' Can you beat it?' : ''}`;
+    if (await shareScore(text, challengeUrl()).catch(() => false)) e.target.textContent = 'Copied';
+  });
+  $('results-login').addEventListener('click', () => $('login').showModal());
   $('game-center').addEventListener('click', showGameCenter);
   $('daily-reminder').checked = Boolean(localStorage.getItem('dailyReminder'));
   $('daily-reminder').addEventListener('change', async (e) => { e.target.checked = await setDailyReminder(e.target.checked); });
   for (const el of document.querySelectorAll('.app-only')) el.hidden = !IS_APP;
   $('vibration').closest('label').hidden = !IS_APP && !(navigator.vibrate && matchMedia('(pointer: coarse)').matches);
 
+  showOptions();
   renderAccount();
 }
 
@@ -147,6 +176,8 @@ const MODIFIER_LABELS = {
   fast: ['Faster song', 'Song and notes at 120% speed.'],
   strict: ['Strict cuts', 'Smaller hitbox and tighter angle.'],
   late: ['Late notes', 'Notes appear much closer to you.'],
+  smallNotes: ['Small notes', 'Notes and their hitboxes are smaller.'],
+  faster: ['Much faster song', 'Song and notes at 150% speed.'],
   oneLife: ['One life', 'The first missed note fails the song.'],
   mirror: ['Mirror', 'Flips the map left to right.'],
 };
@@ -177,19 +208,90 @@ function initModifiers() {
     });
     $('modifiers').append(row);
   }
-  render();
+  optionViews.push(render);
+}
+
+// ---- controls and layout ----
+
+const PERCENT_OPTIONS = ['background_Dim', 'joystick_Size', 'move_Speed'];
+
+// Settings the page's layout follows: the joystick's side and size, what the HUD shows, and battery saver.
+function applyLayout() {
+  const body = document.body.classList;
+  body.toggle('joystick-right', options.joystick_Right.value);
+  document.body.style.setProperty('--joystick-scale', options.joystick_Size.value / 100);
+  for (const part of ['Score', 'Combo', 'Timeline', 'Accuracy']) body.toggle('hide-' + part.toLowerCase(), !options['hud_' + part].value);
+  body.toggle('battery-saver', options.battery_Saver.value);
+  setDensity(drawDensity());
+}
+
+const KEY_LABELS = { left: 'Dodge left', right: 'Dodge right', halfLeft: 'Lean left', halfRight: 'Lean right', duck: 'Duck', lookUp: 'Look up', lookDown: 'Look down', pause: 'Pause' };
+
+// A KeyboardEvent.code as it reads on the key: KeyA is A, ArrowLeft is Left arrow.
+const keyName = (code) => code.replace(/^(Key|Digit)/, '').replace(/^Arrow(\w+)$/, '$1 arrow').replace(/^(Shift|Control|Alt|Meta)(Left|Right)$/, '$2 $1').replace(/([a-z])([A-Z0-9])/g, '$1 $2');
+
+let choosingKey = null; // the control waiting for its new key
+
+function renderKeys() {
+  $('key-list').replaceChildren(...Object.entries(KEY_LABELS).map(([action, label]) => {
+    const row = textEl('div', 'setting-row key-row', '');
+    const button = textEl('button', 'btn btn-ghost btn-sm', choosingKey == action ? 'Press a key' : keyName(options.keys[action]));
+    button.type = 'button';
+    button.dataset.action = action;
+    button.setAttribute('aria-label', `${label}: ${button.textContent}. Change`);
+    button.addEventListener('click', () => { choosingKey = action; renderKeys(); $('key-list').querySelector(`[data-action=${action}]`).focus(); });
+    row.append(textEl('span', '', label), button);
+    return row;
+  }));
+  for (const el of document.querySelectorAll('[data-key]')) el.textContent = keyName(options.keys[el.dataset.key]);
+}
+
+function initKeys() {
+  // Before the game and the page see the key, so choosing Space doesn't also press the button.
+  addEventListener('keydown', (event) => {
+    if (!choosingKey) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const action = choosingKey;
+    choosingKey = null;
+    if (event.code && event.code != 'Escape') {
+      // A key does one thing: the control that had it takes this one's old key.
+      const other = Object.keys(options.keys).find((a) => options.keys[a] == event.code);
+      if (other) options.keys[other] = options.keys[action];
+      options.keys[action] = event.code;
+      saveOptions();
+    }
+    renderKeys();
+    $('key-list').querySelector(`[data-action=${action}]`).focus();
+  }, true);
+  addEventListener('pointerdown', (event) => {
+    if (!choosingKey || event.target.closest('#key-list')) return;
+    choosingKey = null;
+    renderKeys();
+  });
+  $('keys-reset').addEventListener('click', () => {
+    options.keys = { ...DEFAULT_KEYS };
+    saveOptions();
+    renderKeys();
+  });
+  optionViews.push(renderKeys);
+}
+
+function playAgain() {
+  return endless ? startEndless() : startMap(practice);
 }
 
 function leaveSong() {
-  song_audio.stop();
+  if (song_audio) song_audio.stop();
   sp = false;
   paused = false;
 }
 
 function returnMenu() {
   canvasState = MENU;
-  const picked = practice && practice.picked;
-  practice = null;
+  const picked = endless ? endless.picked : practice && practice.picked;
+  practice = endless = null;
+  betweenSongs = false;
   if (picked) restorePicked(picked);
 }
 
@@ -576,7 +678,7 @@ function syncUi() {
 
     const status = loading ? 'Loading ' + loadingPercent() + '%' : downloadingSong ? 'Downloading song…' : songError;
     setIfChanged('songStatus', status, (text) => { $('song-status').textContent = text; });
-    setIfChanged('canPlay', Boolean(loaded && beatmap && !downloadingSong && !loading), (can) => { $('play-button').disabled = $('practice-button').disabled = !can; });
+    setIfChanged('canPlay', Boolean(loaded && beatmap && !downloadingSong && !loading), (can) => { $('play-button').disabled = $('practice-button').disabled = $('endless-button').disabled = !can; });
     setIfChanged('playLabel', selected_difficulty || !loaded ? 'Play' : 'Pick a difficulty', (label) => { $('play-button').textContent = label; });
     refreshLeaderboard(false);
   }
@@ -588,7 +690,7 @@ function syncUi() {
     el.textContent = n;
     if (n > 0) el.animate([{ opacity: 0, transform: 'translate(-50%, -50%) scale(1.6)' }, { opacity: 1, transform: 'translate(-50%, -50%) scale(1)', offset: 0.25 }, { opacity: 0, transform: 'translate(-50%, -50%) scale(0.85)' }], { duration: 1000, easing: 'ease-out' });
   });
-  setIfChanged('paused', inGame && !intro && (paused || !sp), (show) => { $('pause').hidden = !show; });
+  setIfChanged('paused', inGame && !intro && (paused || (!sp && !betweenSongs)), (show) => { $('pause').hidden = !show; });
 
   setIfChanged('saveStatus', saveStatus, (text) => { $('results-best').textContent = text; });
 
@@ -598,6 +700,9 @@ function syncUi() {
       $('hud-energy').classList.toggle('low', v <= 25);
     });
     if (practice && practice.builtIn) setIfChanged('tip', builtInTip(songTime()), (text) => { $('hud-tip').textContent = text; });
+    if (endless) setIfChanged('tip', betweenSongs ? `Next: ${endless.title}` : '', (text) => { $('hud-tip').textContent = text; $('hud-tip').hidden = !text; });
+    setIfChanged('accuracy', judged ? Math.round(hit / judged * 100) : 100, (v) => { $('hud-accuracy').textContent = v + '%'; });
+    setIfChanged('mode', modeText(), (text) => { $('hud-mode').textContent = text; $('hud-mode').hidden = !text; });
     setIfChanged('combo', combo, (v) => { $('hud-combo').textContent = v; });
     setIfChanged('score', score, (v) => { $('hud-score').textContent = formatScore(v); });
     setIfChanged('multi', comboMulti, (v) => {
@@ -617,25 +722,36 @@ function loadingPercent() {
   return maxFilesLoaded ? Math.floor(filesLoaded * 100 / maxFilesLoaded) : 0;
 }
 
-// Set once per run: energy only shows when it can run out, and practice runs say so.
+// The small line under the score: what kind of run this is.
+function modeText() {
+  if (practice) return practice.builtIn ? '' : `Practice ${Math.round(practice.speed * 100)}%`;
+  if (endless) return `Endless: ${songCount(endless.cleared)}`;
+  const c = activeChallenge();
+  return c ? `Beat ${formatScore(c.score)}` : '';
+}
+
+// Set once per run: energy only shows when it can run out.
 function startHud() {
+  delete uiCache.tip;
   $('hud-energy').hidden = Boolean(practice) || runModifiers.includes('noFail') || runModifiers.includes('oneLife');
-  $('hud-mode').hidden = !practice || Boolean(practice.builtIn);
-  if (practice) $('hud-mode').textContent = `Practice ${Math.round(practice.speed * 100)}%`;
   $('hud-tip').hidden = !practice || !practice.builtIn;
 }
 
 function renderResults() {
-  $('results-title').textContent = practice ? (practice.builtIn ? "You're ready to play" : 'Practice done') : runFailed ? 'Level failed' : 'Level cleared';
-  $('results-song').textContent = songInfo.title;
-  $('results-artist').textContent = songInfo.artist;
+  $('results-title').textContent = endless ? 'Endless run over' : practice ? (practice.builtIn ? "You're ready to play" : 'Practice done') : runFailed ? 'Level failed' : 'Level cleared';
+  $('results-song').textContent = endless ? songCount(endless.cleared) : songInfo.title;
+  $('results-artist').textContent = endless ? 'Ended on ' + songInfo.title : songInfo.artist;
+  const notes = endless ? judged : noteCount;
+  $('results-challenge').textContent = challengeResult();
+  $('results-login').hidden = loggedIn || !loginProviders.length || Boolean(practice) || Boolean(endless) || runFailed || !rankedSong();
   $('results-difficulty').textContent = selectedDifficultyLabel();
-  $('results-cuts').textContent = hit + ' / ' + noteCount;
+  $('results-cuts').textContent = hit + ' / ' + notes;
   $('results-score').textContent = formatScore(score);
-  const accuracy = noteCount ? hit / noteCount : 0;
+  const accuracy = notes ? hit / notes : 0;
   $('results-accuracy').textContent = Math.round(accuracy * 100) + '%';
-  $('results-grade').textContent = $('results-grade').dataset.grade = runFailed ? 'F' : gradeFor(accuracy);
-  $('results-share').hidden = !canShare() || Boolean(practice) || runFailed;
+  $('results-grade').textContent = $('results-grade').dataset.grade = runFailed && !endless ? 'F' : gradeFor(accuracy);
+  $('results-share').hidden = !canShare() || Boolean(practice) || (runFailed && !endless);
+  $('results-share').textContent = !endless && rankedSong() ? 'Challenge' : 'Share';
 }
 
 const gradeFor = (accuracy) => accuracy >= 0.95 ? 'S' : accuracy >= 0.85 ? 'A' : accuracy >= 0.7 ? 'B' : accuracy >= 0.5 ? 'C' : 'D';
@@ -713,7 +829,14 @@ async function submitScore() {
   if (!loggedIn || !rankedSong()) {
     saved();
     saveStatus = !rankedSong() ? 'Saved on this device. This song has no leaderboard.'
-      : loginProviders.length ? 'Saved on this device only. Log in before you play to get on the leaderboard.' : 'Saved on this device.';
+      : loginProviders.length ? 'Saved on this device. Log in to put it on the leaderboard.' : 'Saved on this device.';
+    const { song } = run, events = runEvents;
+    const ticket = !loggedIn && rankedSong() && await runTicket;
+    if (ticket) keepGuestRun({ song, difficulty, score: result.score, ticket, events });
+    else if (!loggedIn && loginProviders.length && rankedSong()) { // offline, so there is nothing to put on the leaderboard
+      saveStatus = 'Saved on this device only.';
+      $('results-login').hidden = true;
+    }
     return;
   }
   saveStatus = 'Saving your score…';

@@ -136,12 +136,14 @@ test('the joystick reads 0 in its dead zone and never past the edge', () => {
   assert.ok(Math.abs(Math.hypot(diagonal.x, diagonal.y) - 1) < 1e-9);
 });
 
+const MOVE_OPTIONS = { move_Speed: { value: 100 }, keys: { left: 'KeyA', right: 'KeyD', halfLeft: 'KeyQ', halfRight: 'KeyE', duck: 'ShiftLeft', lookUp: 'KeyW', lookDown: 'KeyS' } };
+
 test('letting go of the joystick eases the player back to the middle', () => {
   for (const fps of [30, 60, 120]) {
     const cam = { eyeX: 0, eyeY: -25, eyeZ: 0, setPosition(x, y) { this.eyeX = x; this.eyeY = y; } };
     const joystick = { x: 1, y: 1, held: true };
     const { player_movement } = load('movement.js', {
-      cam, joystick, CONFIG: { eyeHeight: 25, joystickSpeed: 600, joystickReturnSeconds: 0.4 }, canvasState: 1, GAME: 1, deltaTime: 1000 / fps, isTouch: () => true,
+      cam, joystick, CONFIG: { eyeHeight: 25, joystickSpeed: 600, joystickReturnSeconds: 0.4 }, canvasState: 1, GAME: 1, deltaTime: 1000 / fps, isTouch: () => true, options: MOVE_OPTIONS,
     }, 'player_movement');
     for (let i = 0; i < fps * 0.1; i++) player_movement(); // full tilt gets there within 0.1 s
     assert.deepEqual([cam.eyeX, cam.eyeY], [50, 25]);
@@ -164,7 +166,7 @@ test('the keys move the player like the joystick, at any frame rate', () => {
     const joystick = { x: 1, y: 1, held: true };
     let keys = ['KeyD', 'ShiftLeft', 'KeyW'];
     const { player_movement } = load('movement.js', {
-      cam, joystick, CONFIG: { eyeHeight: 25, joystickSpeed: 360, joystickReturnSeconds: 0.4 }, canvasState: 1, GAME: 1, deltaTime: 1000 / fps, tiltRotation: 0,
+      cam, joystick, CONFIG: { eyeHeight: 25, joystickSpeed: 360, joystickReturnSeconds: 0.4 }, canvasState: 1, GAME: 1, deltaTime: 1000 / fps, tiltRotation: 0, options: MOVE_OPTIONS,
       isTouch: () => touch, isTyping: () => false, keycodeIsDown: (k) => keys.includes(k),
     }, 'player_movement');
     const path = [];
@@ -341,4 +343,32 @@ test('songs sort by length and tempo with unknown ones last, and filter by diffi
   const stats = profileStats({ a: { Hard: { score: 10, hit: 4, notes: 4 }, Easy: { score: 5, hit: 3, notes: 4 } }, b: { Easy: { score: 1, hit: 0, notes: 0 } } });
   assert.deepEqual([stats.songs, stats.score, stats.fullCombos, stats.sGrades], [2, 16, 1, 1]);
   assert.equal(stats.achievements.map((a) => a[2]).join(), 'true,true,true,false');
+});
+
+test('a challenge link gives back the song, difficulty, score and name it was made with', () => {
+  const globals = { URLSearchParams, SITE: 'https://bm.test', selected_difficulty: 'Standard Hard', score: 12345, loggedIn: true, userInfo: { name: 'Ana & Bo' },
+    rankedSong: () => ({ song: "Album/It's On" }) };
+  const { challengeUrl, readChallenge } = load('modes.js', globals, 'challengeUrl, readChallenge');
+  const url = challengeUrl();
+  assert.deepEqual({ ...readChallenge(new URL(url).search) }, { song: "Album/It's On", difficulty: 'Standard Hard', score: 12345, name: 'Ana & Bo' });
+  for (const bad of ['', '?song=a&difficulty=b', '?song=a&difficulty=b&score=-5', '?song=a&difficulty=b&score=1e999', '?login=failed']) assert.equal(readChallenge(bad), null, bad);
+  // A zip from the player's own disk.
+  assert.equal(load('modes.js', { ...globals, rankedSong: () => null }, 'challengeUrl').challengeUrl(), 'https://bm.test');
+});
+
+test('an endless run plays every song once before repeating, never twice running', () => {
+  const songs = ['a', 'b', 'c'].map((name) => ({ name, filenames: [], meta: { difficulties: ['Hard'] } }));
+  const context = { songs, options: { song_View: 'all' }, selected_Song: null, matchesFilter: (s, d) => s.meta.difficulties.includes(d) };
+  const { endlessSongs, upcomingSong, set } = load('modes.js', context, 'endlessSongs, upcomingSong, set: (e) => { endless = e; }');
+  assert.equal(endlessSongs('Expert').length, 0);
+  const run = { songs: endlessSongs('Hard'), queue: [] };
+  set(run);
+  const played = [];
+  for (let i = 0; i < 60; i++) {
+    context.selected_Song = upcomingSong();
+    run.queue.shift();
+    played.push(context.selected_Song.name);
+  }
+  assert.ok(played.every((name, i) => name != played[i - 1]));
+  assert.equal(new Set(played.slice(0, 3)).size, 3);
 });

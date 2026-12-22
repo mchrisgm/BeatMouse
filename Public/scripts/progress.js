@@ -44,6 +44,34 @@ function recordBest(song, difficulty, run) {
   if (!loggedIn || isLocalSong(song)) localStorage.setItem(LOCAL_BESTS_KEY, JSON.stringify(add(localBests())));
 }
 
+// ---- guests' runs: kept with their server tickets, and sent to the leaderboard once the player logs in ----
+
+const GUEST_RUNS_KEY = 'guestRuns';
+const MAX_GUEST_RUNS = 10; // as many as the server takes in a minute
+const guestRuns = () => JSON.parse(localStorage.getItem(GUEST_RUNS_KEY) || '[]');
+
+function keepGuestRun(run) {
+  const others = guestRuns().filter((r) => r.song != run.song || r.difficulty != run.difficulty || r.score > run.score);
+  if (others.some((r) => r.song == run.song && r.difficulty == run.difficulty)) return; // a better one is kept already
+  localStorage.setItem(GUEST_RUNS_KEY, JSON.stringify([...others, run].slice(-MAX_GUEST_RUNS)));
+}
+
+async function sendGuestRuns() {
+  if (!loggedIn) return;
+  const left = [];
+  for (const run of guestRuns()) {
+    const res = await apiFetch('/api/scores', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ticket: run.ticket, events: run.events }),
+    }).catch(() => null);
+    // A run the server refuses never counts; anything else is tried again next time.
+    if (!res || res.status == 429 || res.status >= 500) left.push(run);
+  }
+  if (left.length) localStorage.setItem(GUEST_RUNS_KEY, JSON.stringify(left));
+  else localStorage.removeItem(GUEST_RUNS_KEY);
+}
+
 const runGrade = (run) => gradeFor(run.notes ? run.hit / run.notes : 0);
 const isFullCombo = (run) => run.notes > 0 && run.hit == run.notes;
 
@@ -94,8 +122,10 @@ function sortDetail(song) {
 function initSongSort() {
   for (const [id, key] of [['song-sort', 'song_Sort'], ['song-filter', 'song_Filter']]) {
     const select = $(id);
-    select.value = options[key];
-    if (!select.value) select.value = options[key] = default_options[key];
+    optionViews.push(() => {
+      select.value = options[key];
+      if (!select.value) select.value = options[key] = default_options[key];
+    });
     select.addEventListener('change', () => {
       options[key] = select.value;
       saveOptions();
@@ -127,6 +157,28 @@ function profileStats(all) {
   };
 }
 
+async function saveName(event) {
+  event.preventDefault();
+  const status = $('name-status');
+  status.textContent = 'Saving…';
+  try {
+    const res = await apiFetch('/api/me', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: $('player-name').value }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    userInfo.name = $('player-name').value = $('profile-title').textContent = data.name;
+    status.textContent = 'Saved. Your scores show it too.';
+    renderAccount();
+    refreshLeaderboard(true);
+  } catch (e) {
+    console.error(e);
+    status.textContent = e.message || "Couldn't save your name. Try again.";
+  }
+}
+
 function openProfile() {
   const stats = profileStats(bests);
   $('profile-title').textContent = loggedIn ? userInfo.name : 'Your profile';
@@ -142,5 +194,8 @@ function openProfile() {
     return li;
   }));
   $('profile-note').textContent = loggedIn || !loginProviders.length ? '' : 'Kept on this device only. Log in to save your scores to an account.';
+  $('name-form').hidden = !loggedIn;
+  if (loggedIn) $('player-name').value = userInfo.name;
+  $('name-status').textContent = '';
   $('profile').showModal();
 }

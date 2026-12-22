@@ -95,8 +95,11 @@ function createAuth({ oauth, google, apple, baseUrl, jwtSecret, secureCookies, a
       return null;
     }
     // Run tickets, login flows and app codes carry an audience; sessions don't.
-    if (claims.aud || await users.isRevoked(claims.sub, claims.iat)) return null;
-    return { id: claims.sub, name: claims.name, avatarUrl: claims.avatar || null, isAdmin: adminIds.includes(claims.sub) };
+    if (claims.aud) return null;
+    const [revoked, account] = await Promise.all([users.isRevoked(claims.sub, claims.iat), users.get(claims.sub)]);
+    if (revoked) return null;
+    // The account's name is the current one; a session from before accounts only has its own.
+    return { id: claims.sub, name: account ? account.name : claims.name, avatarUrl: claims.avatar || null, isAdmin: adminIds.includes(claims.sub) };
   }
 
   const requireUser = asyncHandler(async (req, res, next) => {

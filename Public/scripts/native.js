@@ -27,11 +27,11 @@ const base64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)))
 let loginVerifier = null;
 
 async function startLogin(provider) {
-  if (!Native) return void (window.location.href = '/login/' + provider);
+  if (!Native) return void (window.location.href = '/login/' + provider + (challenge ? '?next=' + encodeURIComponent('/' + location.search) : ''));
   // PKCE: the code that comes back through beatmouse:// is useless without this secret, so another app can't use it.
   loginVerifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
-  const challenge = base64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(loginVerifier)));
-  await Native.Browser.open({ url: apiUrl('/login/' + provider + '?app=' + challenge) });
+  const codeHash = base64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(loginVerifier)));
+  await Native.Browser.open({ url: apiUrl('/login/' + provider + '?app=' + codeHash) });
 }
 
 async function finishAppLogin(url) {
@@ -79,12 +79,16 @@ function setNativeInGame(on) {
   }
 }
 
-async function shareScore(text) {
-  const data = { title: 'BeatMouse', text, url: 'https://beatmousegame.replit.app' };
-  if (Native) return Native.Share.share(data).catch(() => {});
-  if (navigator.share) return navigator.share(data).catch(() => {});
+const SITE = 'https://beatmousegame.replit.app';
+
+// Opens the share sheet, or copies the text where there is none. True when it was copied.
+async function shareScore(text, url) {
+  const data = { title: 'BeatMouse', text, url };
+  if (Native) return void (await Native.Share.share(data).catch(() => {}));
+  if (navigator.share) return void (await navigator.share(data).catch(() => {}));
+  return navigator.clipboard.writeText(`${text} ${url}`).then(() => true);
 }
-const canShare = () => Boolean(Native || navigator.share);
+const canShare = () => Boolean(Native || navigator.share || navigator.clipboard);
 
 // ---- Game Center (iPhone) and Google Play Games (Android) ----
 // IDs are made in App Store Connect and the Play Console; see README "Phone apps".

@@ -1233,7 +1233,7 @@ body:not(.touch) .pause-button {
   position: absolute;
   left: calc(var(--safe-l) + 24px);
   bottom: calc(var(--safe-b) + 24px);
-  width: clamp(110px, min(30vh, 30vw), 150px);
+  width: calc(clamp(110px, min(30vh, 30vw), 150px) * var(--joystick-scale, 1));
   aspect-ratio: 1;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.25);
@@ -2044,7 +2044,7 @@ body.touch .mouse-only {
 
 .play-row { display: flex; gap: 8px; margin-top: auto; }
 .play-row #play-button { flex: 2; margin-top: 0; }
-.play-row #practice-button { flex: 1; padding: 0 0.6em; }
+.play-row #practice-button, .play-row #endless-button { flex: 1; padding: 0 0.6em; }
 
 .leaderboard li.me { background: rgba(46, 208, 255, 0.16); }
 #profile-button { margin-top: 12px; }
@@ -2103,3 +2103,40 @@ dialog.card .setting { text-align: left; margin-top: 14px; }
   .song-column > .song-list { grid-row: 3; }
   .song-tools select { flex: 0 0 82px; width: 82px; }
 }
+
+/* ---------- controls, HUD choices, battery saver ---------- */
+
+.joystick-right .joystick { left: auto; right: calc(var(--safe-r) + 24px); }
+.hide-score .hud-score, .hide-score .hud-score-label,
+.hide-combo .hud-combo-line:not(.hud-accuracy), .hide-combo .hud-multi,
+.hide-timeline .hud-timeline,
+.hide-accuracy .hud-accuracy { display: none; }
+
+/* Blurring what is behind an element means redrawing it every frame, over a moving 3D scene. */
+.battery-saver *, .battery-saver *::before, .battery-saver *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+
+.key-list { display: grid; gap: 6px; margin-bottom: 12px; }
+.key-row { align-items: center; }
+.key-row .btn { min-width: 120px; }
+
+.name-form { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; margin-bottom: 14px; text-align: left; }
+.name-form label, .name-form .muted { grid-column: 1 / -1; }
+.name-form .muted:empty { display: none; }
+.name-form input {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-strong);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px; /* smaller makes iPhones zoom in */
+}
+.name-form input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.results-challenge { margin: 6px 0; font: normal 1.5rem/1.1 var(--font-display); color: #ffc93d; }
+.results-challenge:empty { display: none; }
+#challenge-score { display: block; }
+#results .button-row { flex-wrap: wrap; justify-content: center; }
+#hud-mode { margin-top: 6px; }
