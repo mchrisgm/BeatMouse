@@ -28,6 +28,9 @@ const CONFIG = {
   noteAhead: 3600,          // how far down the track notes appear
   unitsPerMetre: 100,       // turns a map's note speed (NJS, metres a second) into world units
 
+  // Walls: a side step reaches 50 and a wall over the middle lanes ends at 55, so without a margin it can't be dodged
+  wallMargin: 15,           // how far past a wall's side the player can be before it counts
+
   // Energy (0 to 100): the song is failed when it runs out
   energyStart: 50,
   energyPerCut: 3,          // gained by a cut that scores
