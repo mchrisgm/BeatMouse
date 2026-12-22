@@ -28,6 +28,8 @@ class Track {
     this.offset = 0;
     this.startedAt = 0;
     this.endCallback = null;
+    this.rate = 1; // playback speed; set before play(). Times below are song seconds.
+    this.tail = () => 0; // seconds the clock keeps running after the last sample, before the end callback
   }
 
   play() {
@@ -35,15 +37,18 @@ class Track {
     unlockAudio();
     const source = audioCtx.createBufferSource();
     source.buffer = this.buffer;
+    source.playbackRate.value = this.rate;
     source.connect(this.gain);
     source.onended = () => {
       if (this.source !== source) return;
+      const left = this.buffer.duration + this.tail() - this.time();
+      if (left > 0) return setTimeout(source.onended, left / this.rate * 1000);
       this.source = null;
       this.offset = 0;
       if (this.endCallback) this.endCallback();
     };
-    source.start(0, this.offset);
-    this.startedAt = audioCtx.currentTime - this.offset;
+    source.start(0, Math.min(this.offset, this.buffer.duration));
+    this.startedAt = audioCtx.currentTime - this.offset / this.rate;
     this.source = source;
   }
 
@@ -51,7 +56,7 @@ class Track {
     if (!this.source) return;
     this.offset = this.time();
     const source = this.source;
-    this.source = null;
+    this.source = null; // also calls off a pending end
     source.onended = null;
     source.stop();
   }
@@ -63,7 +68,7 @@ class Track {
 
   // Seconds into the song.
   time() {
-    return this.source ? Math.min(audioCtx.currentTime - this.startedAt, this.buffer.duration) : this.offset;
+    return this.source ? Math.min((audioCtx.currentTime - this.startedAt) * this.rate, this.buffer.duration + this.tail()) : this.offset;
   }
 
   duration() {

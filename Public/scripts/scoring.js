@@ -43,4 +43,34 @@ function accuracyPoints(heading, x, y) {
   return 30 * Math.max(0, 1 - offLine);
 }
 
-if (typeof module != 'undefined') module.exports = { judgeCut, roundCut, noteHeading };
+// ---- gameplay modifiers: a list of CONFIG.scoreMultipliers names ----
+
+// Pairs that contradict each other, or would pay twice for the same thing.
+const MODIFIER_CLASHES = [['dots', 'vanish'], ['ghost', 'vanish'], ['slow', 'fast'], ['bigHitbox', 'strict']];
+const clashesWith = (name) => MODIFIER_CLASHES.filter((pair) => pair.includes(name)).map(([a, b]) => (a == name ? b : a));
+
+function validModifiers(list, config) {
+  return Array.isArray(list) && new Set(list).size == list.length
+    && list.every((m) => typeof m == 'string' && Object.hasOwn(config.scoreMultipliers, m) && !clashesWith(m).some((c) => list.includes(c)));
+}
+
+// Rounded to two decimals, so the number on screen is exactly the one applied.
+const scoreMultiplier = (modifiers, config) => Math.round(modifiers.reduce((x, m) => x * config.scoreMultipliers[m], 1) * 100) / 100;
+
+const songSpeed = (modifiers, config) => (modifiers.includes('slow') ? config.slowSpeed : modifiers.includes('fast') ? config.fastSpeed : 1);
+
+// CONFIG as a run with these modifiers plays it.
+function modifiedConfig(modifiers, config) {
+  const out = { ...config };
+  if (modifiers.includes('bigHitbox')) out.hitboxScale = config.bigHitboxScale;
+  if (modifiers.includes('strict')) { out.hitboxScale = config.strictHitboxScale; out.cutAngleDegrees = config.strictCutAngleDegrees; }
+  if (modifiers.includes('late')) out.noteAhead = config.lateNoteAhead;
+  return out;
+}
+
+function modifiedHeading(heading, modifiers) {
+  if (heading == null || modifiers.includes('dots')) return null;
+  return modifiers.includes('mirror') ? Math.PI - heading : heading;
+}
+
+if (typeof module != 'undefined') module.exports = { judgeCut, roundCut, noteHeading, validModifiers, scoreMultiplier, songSpeed, modifiedConfig, modifiedHeading };

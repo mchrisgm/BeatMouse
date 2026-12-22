@@ -6,7 +6,8 @@ const { createScores } = require('../server/scores');
 const { createLikes } = require('../server/likes');
 const { createUsers } = require('../server/users');
 const { createApp } = require('../server/app');
-const { replay } = require('../server/runs');
+const { createRuns, replay } = require('../server/runs');
+const { modifiedHeading, noteHeading } = require('../Public/scripts/scoring.js');
 
 const SECRET = 'test-secret';
 const quiet = { info() {}, warn(...a) { if (process.env.DBG) console.error(...a); }, error() {} };
@@ -579,6 +580,46 @@ test('a run log must cover every note once, and each cut is judged again with th
     ['not numbers', [[0, 100, 'x', 0, 0, DOWN, 1], ...rest]],
     ['not a list', 'nope'],
   ]) assert.ok(replay(notes, bad).error, why);
+});
+
+test('modifiers are signed into the ticket and change the score and the judging', async () => {
+  const me = cookieFor('77', 'Mod');
+  const start = (modifiers) => post('/api/runs', { song: 'Lone_Digger', difficulty: 'Expert', modifiers }, me);
+  for (const bad of ['dots', ['nope'], ['toString'], ['dots', 'dots'], ['slow', 'fast'], ['dots', 'vanish'], [1]]) assert.equal((await start(bad)).status, 400, String(bad));
+  const { ticket } = await (await start(['noBombs', 'late'])).json();
+  assert.deepEqual(jwt.decode(ticket).modifiers, ['noBombs', 'late']);
+
+  const catalog = createCatalog({ dbx, log: quiet });
+  await catalog.refresh();
+  const runs = createRuns({ catalog, dbx, secret: SECRET, log: quiet });
+  const submit = async (modifiers, events, ago = 300) => {
+    const ticket = jwt.sign({ song: 'Lone_Digger', difficulty: 'Expert', modifiers, iat: Math.floor(Date.now() / 1000) - ago }, SECRET, { subject: '77', expiresIn: '3h', audience: 'run' });
+    const run = await runs.check({ id: '77' }, ticket, events);
+    return run.error || run.score;
+  };
+  const run = [cut(0, 100, 5600), cut(0.48, 110, 6400), [240, -1]]; // 320 points
+  assert.equal(await submit([], run), 320);
+  assert.equal(await submit(['noBombs', 'late'], run), Math.floor(320 * 0.99));
+  // Wider and tighter hitboxes.
+  const wide = [cut(0, 70, 5600, { u: 1.5 }), [0.48, -1], [240, -1]];
+  assert.match(await submit([], wide), /outside/);
+  assert.equal(typeof await submit(['bigHitbox'], [cut(0, 71, 5600, { u: 1.5 }), [0.48, -1], [240, -1]]), 'number');
+  assert.match(await submit(['strict'], [cut(0, 100, 5600, { u: 1.2 }), [0.48, -1], [240, -1]]), /outside/);
+  // Dots take any direction, without the accuracy points.
+  assert.equal(await submit(['dots'], [cut(0, 70, 5600, { heading: 0 }), [0.48, -1], [240, -1]]), 49);
+  // Song speed sets how soon a run can end.
+  assert.equal(await submit(['fast'], run, 205), 368);
+  assert.match(await submit([], run, 205), /faster/);
+  assert.match(await submit(['slow'], run, 250), /faster/);
+  // One life: over at the first miss, so it may end early but nothing can be cut afterwards.
+  assert.equal(await submit(['oneLife'], [cut(0, 100, 5600), [0.48, -1], [240, -1]], 5), 110);
+  assert.match(await submit(['oneLife'], [[0, -1], cut(0.48, 110, 6400), [240, -1]]), /after the run ended/);
+});
+
+test('mirroring swaps left and right headings only', () => {
+  const same = (a, b) => assert.ok(Math.abs(Math.cos(a) - Math.cos(b)) + Math.abs(Math.sin(a) - Math.sin(b)) < 1e-9);
+  for (const [d, m] of [[0, 0], [1, 1], [2, 3], [4, 5], [6, 7]]) same(modifiedHeading(noteHeading(d, 15), ['mirror']), noteHeading(m, -15));
+  assert.equal(modifiedHeading(null, ['mirror']), null);
 });
 
 test('Beat Sage: passes the song on, checks progress, and refuses bad input', async () => {

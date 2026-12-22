@@ -15,6 +15,9 @@ function loadOptions() {
   saveOptions();
 }
 
+// Sound delay depends on the device's speakers or headphones, so these stay out of the account.
+const DEVICE_OPTIONS = ['bluetooth', 'song_Timing'];
+
 let optionsUploadTimer = null;
 function saveOptions() {
   localStorage.setItem('options', JSON.stringify(options));
@@ -28,7 +31,7 @@ function uploadOptions() {
   apiFetch('/api/settings', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ settings: options }),
+    body: JSON.stringify({ settings: { ...options, ...Object.fromEntries(DEVICE_OPTIONS.map((k) => [k, undefined])) } }),
   }).catch((e) => console.error(e));
 }
 
@@ -39,6 +42,7 @@ async function loadAccountOptions() {
     if (!res.ok) throw new Error('Could not load settings (' + res.status + ')');
     const saved = (await res.json()).settings;
     if (saved && saved.app_version == version) {
+      for (const key of DEVICE_OPTIONS) saved[key] = options[key];
       options = saved;
       for (const key in default_options) options[key] ??= default_options[key];
       localStorage.setItem('options', JSON.stringify(options));

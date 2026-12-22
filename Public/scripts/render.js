@@ -338,17 +338,18 @@ function sceneBackground() {
 }
 
 function drawEnvironment() {
-  const beat = currentBeat();
-  const pulse = beatPulse(beat);
+  const steady = !options.light_Show.value;
+  const beat = steady ? 0 : currentBeat();
+  const pulse = steady ? 0 : beatPulse(beat);
   const L = levelScheme.L, R = levelScheme.R;
   const stage = currentStage;
   const A = hexRgb(stage.A), B = hexRgb(stage.B);
   const mid = mixColor(A, B, 0.5);
   const dt = Math.min(deltaTime, 50) / 1000;
-  sceneFx.flash *= 0.9;
+  sceneFx.flash = steady ? 0 : sceneFx.flash * 0.9;
   if (canvasState == GAME && !paused) lightShow.update(intro ? -1 : songTime(), dt);
   // Menus, and maps without a light show, use the stage's own beat-driven lights.
-  const lights = canvasState == GAME && lightShow.active ? lightShow : idleLights;
+  const lights = steady ? steadyLights : canvasState == GAME && lightShow.active ? lightShow : idleLights;
   const ctx = { t: millis() / 1000, beat, pulse, odd: Math.floor(beat) % 2, A, B, mid, dim: 1, lights };
   stageCtx = ctx;
   // Thick coloured fog, lifted with the centre lights (or the beat) and on every cut.
@@ -376,6 +377,10 @@ function drawEnvironment() {
 }
 
 const idleLights = new LightShow();
+// Light show off: every light on at one level, whatever the map says.
+const steadyLights = new LightShow();
+steadyLights.active = true;
+steadyLights.groups = ['A', 'B', 'A', 'B', 'A'].map((color) => ({ color, rgb: null, level: 0.6 }));
 
 function drawTrack(L, R, mid, pulse) {
   // The runway, ending at the beat line.
@@ -441,6 +446,8 @@ const SPARK_FACES = [
 const sparks = [];
 
 function spawnCut(block) {
+  sceneFx.flash = 1;
+  if (!options.cut_Effects.value) return;
   const rgb = block.color.levels.slice(0, 3);
   const a = block.rotation;
   // The halves fly apart across the cut line (local x after the cube's rotation).
@@ -460,7 +467,6 @@ function spawnCut(block) {
       rgb: mixColor(rgb, [255, 255, 255], 0.5), life: 0.35 + Math.random() * 0.3,
     });
   }
-  sceneFx.flash = 1;
 }
 
 function clearEffects() {

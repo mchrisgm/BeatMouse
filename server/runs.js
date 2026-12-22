@@ -3,7 +3,7 @@
 // against its own copy of the map and works the score out itself.
 const jwt = require('jsonwebtoken');
 const { readInfo, readBeatmap, mapTimer, scoringNotes } = require('../Public/scripts/mapformat.js');
-const { judgeCut, noteHeading } = require('../Public/scripts/scoring.js');
+const { judgeCut, noteHeading, scoreMultiplier, songSpeed, modifiedConfig, modifiedHeading } = require('../Public/scripts/scoring.js');
 const { CONFIG } = require('../Public/scripts/config.js');
 
 const MAX_COMBO_MULTIPLIER = 8;
@@ -47,9 +47,9 @@ function createRuns({ catalog, dbx, secret, log }) {
     return result;
   }
 
-  async function start(user, songName, difficulty) {
+  async function start(user, songName, difficulty, modifiers) {
     if (!(await chart(songName, difficulty))) return null;
-    return jwt.sign({ song: songName, difficulty }, secret, { subject: user.id, expiresIn: TICKET_TTL, audience: 'run' });
+    return jwt.sign({ song: songName, difficulty, modifiers }, secret, { subject: user.id, expiresIn: TICKET_TTL, audience: 'run' });
   }
 
   // Returns { error } or { song, difficulty, score, hit, notes }.
@@ -63,10 +63,15 @@ function createRuns({ catalog, dbx, secret, log }) {
     if (run.sub !== user.id) return { error: 'Run ticket belongs to someone else' };
     const map = await chart(run.song, run.difficulty);
     if (!map) return { error: 'Unknown song' };
-    const result = replay(map.notes, events);
+    const modifiers = run.modifiers || [];
+    const notes = map.notes.map((n) => ({ ...n, heading: modifiedHeading(n.heading, modifiers) }));
+    const oneLife = modifiers.includes('oneLife');
+    const result = replay(notes, events, modifiedConfig(modifiers, CONFIG), oneLife);
     if (result.error) return result;
-    const lastNote = map.notes.length ? map.notes[map.notes.length - 1].t : 0;
-    if (Date.now() / 1000 - run.iat < lastNote - START_SLACK_SECONDS) {
+    result.score = Math.floor(result.score * scoreMultiplier(modifiers, CONFIG));
+    const firstMiss = oneLife && events.find((e) => e[1] === MISS); // where a One life run ended
+    const end = firstMiss ? firstMiss[0] : notes.length ? notes[notes.length - 1].t : 0;
+    if (Date.now() / 1000 - run.iat < end / songSpeed(modifiers, CONFIG) - START_SLACK_SECONDS) {
       log.warn('score rejected: run finished too fast', { userId: user.id, song: run.song });
       return { error: 'Run finished faster than the song' };
     }
@@ -79,11 +84,11 @@ function createRuns({ catalog, dbx, secret, log }) {
 // Replays a run log. Every note must show up exactly once, as a cut or a miss ([time, -1]); [time, -2] is
 // a combo break from a bomb or a wall. A cut [time, points, cutTime, u, v, heading, speed] is judged again
 // with the server's CONFIG (timing window, hitbox, cut angle, points), so a run played with edited
-// settings fails. Returns { error } or { score, hit, notes }.
-function replay(notes, events, config = CONFIG) {
+// settings fails. With oneLife nothing can be cut after the first miss. Returns { error } or { score, hit, notes }.
+function replay(notes, events, config = CONFIG, oneLife = false) {
   if (!Array.isArray(events) || events.length > notes.length * 2 + 1000) return { error: 'Bad run log' };
   const used = new Uint8Array(notes.length);
-  let score = 0, hit = 0, combo = 0, latest = -Infinity, seen = 0;
+  let score = 0, hit = 0, combo = 0, latest = -Infinity, seen = 0, missed = false;
   for (const e of events) {
     if (!Array.isArray(e) || !e.every(Number.isFinite) || !Number.isInteger(e[1])) return { error: 'Bad run log' };
     const [t, points] = e;
@@ -96,7 +101,8 @@ function replay(notes, events, config = CONFIG) {
     latest = Math.max(latest, t);
     used[i] = 1;
     seen++;
-    if (isMiss) { combo = 0; continue; }
+    if (isMiss) { combo = 0; missed = true; continue; }
+    if (oneLife && missed) return { error: 'A note was cut after the run ended' };
     const [, , cutTime, u, v, heading, speed] = e;
     const judged = judgeCut(notes[i], { t: cutTime, u, v, heading, speed }, config);
     if (judged === null) return { error: 'A cut in the run log is outside the hitbox, timing window or cut angle' };

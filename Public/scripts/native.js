@@ -59,6 +59,7 @@ async function logout() {
 
 // Haptic tick on a cut: native in the app, web vibration in Android browsers (iPhone Safari has none).
 function buzz(heavy) {
+  if (!options.vibration.value) return;
   if (Native) Native.Haptics.impact({ style: heavy ? 'HEAVY' : 'LIGHT' }).catch(() => {});
   else if (navigator.vibrate) navigator.vibrate(heavy ? 60 : 15);
 }
