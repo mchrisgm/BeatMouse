@@ -19,7 +19,7 @@ let db;
 before(async () => {
   if (!url) return;
   const admin = new Pool({ connectionString: url });
-  await admin.query('DROP TABLE IF EXISTS meta, scores, likes, users, links, revoked, settings');
+  await admin.query('DROP TABLE IF EXISTS meta, scores, likes, users, links, revoked, settings, guest_runs, crashes');
   await admin.end();
   db = openDatabase({ url, dbx, dir: '/bm', log: quiet });
 });
@@ -70,4 +70,27 @@ test('likes and accounts: sign in, link, settings, delete', opts, async () => {
   assert.equal(await db.users.get(g.id), null);
   assert.equal(await db.users.isRevoked(g.id, 0), true);
   assert.notEqual((await db.users.signIn({ provider: 'google', sub: 'x' })).id, g.id, 'a deleted account starts fresh');
+});
+
+test('picked names, guest runs and crash reports', opts, async () => {
+  const user = await db.users.signIn({ provider: 'google', sub: 'named', name: 'Real Name' });
+  await db.scores.submit({ song: 'N', difficulty: 'Easy', user, score: 5, hit: 1, notes: 1 });
+  await db.users.setName(user.id, 'Nick');
+  await db.scores.rename(user.id, 'Nick');
+  assert.equal((await db.users.signIn({ provider: 'google', sub: 'named', name: 'Real Name' })).name, 'Nick');
+  assert.equal((await db.users.get(user.id)).name, 'Nick');
+  assert.equal((await db.scores.top('N', 'Easy'))[0].name, 'Nick');
+  await db.users.setName('old-session', 'Vera'); // no account row yet
+  assert.equal((await db.users.get('old-session')).name, 'Vera');
+
+  const claims = await Promise.all(['a', 'b'].map((id) => db.scores.claimGuestRun('run1', id)));
+  assert.equal(claims.filter(Boolean).length, 1);
+  assert.equal(await db.scores.claimGuestRun('run1', claims[0] ? 'a' : 'b'), true);
+
+  const crash = { id: 'c1', message: 'm', stack: 's', screen: 'game', device: 'd' };
+  await db.crashes.add(crash);
+  await db.crashes.add({ ...crash, stack: 's2' });
+  assert.deepEqual((await db.crashes.list()).map((c) => [c.message, c.stack, c.count]), [['m', 's2', 2]]);
+  await db.crashes.clear();
+  assert.deepEqual(await db.crashes.list(), []);
 });

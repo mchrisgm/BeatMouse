@@ -6,7 +6,7 @@ class Block {
     this.type = type;
     this.link = link;
 
-    this.size = CONFIG.noteSize;
+    this.size = type == 3 ? CONFIG.noteSize : runConfig.noteSize;
 
     this.time = time;
 
@@ -53,6 +53,7 @@ class Block {
   // 3 the arrow or dot. displayMap draws each layer for every note in turn, so a layer is one draw call.
   display(pass) {
     if (this.hit || (this.type == 3 && pass > 1)) { return; }
+    if (options.battery_Saver.value && this.type != 3 && pass == 1) return; // the glow, the only see-through layer
     // Notes grow in from nothing where they appear (the map's jump distance) instead of popping into view.
     const grow = Math.min(1, Math.max(0, (noteAhead - (BEAT_Z - this.pos.z)) / Math.min(500, noteAhead * 0.3)));
     // Past the beat line notes fade out before they reach the camera, instead of filling the screen.

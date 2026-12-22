@@ -59,7 +59,7 @@ function generateNotes() {
 
 function resetStats() {
   combo = 0;
-  hit = 0;
+  hit = judged = 0;
   score = rawScore = 0;
   intro = true;
   intro_time = 0;
@@ -75,14 +75,15 @@ function resetStats() {
 function stopMusic() {
   song_audio.stop();
   sp = false;
-  canvasState = ENDSCREEN;
   // Notes the song ended on before they passed the beat line count as missed, as the server expects every note.
   if (!runFailed) for (const b of beats) if (b.type != 3 && !b.hit && !b.missed) logRun(b.time, RUN_MISS);
+  if (!endless || runFailed) canvasState = ENDSCREEN;
   if (practice) {
     if (practice.builtIn == 'calibration') finishCalibration();
     if (practice && !practice.builtIn) saveStatus = "Practice runs aren't saved.";
     return;
   }
+  if (endless) return runFailed ? finishEndless() : nextEndlessSong();
   if (runFailed) {
     saveStatus = "Failed songs aren't saved. No fail in Settings > Gameplay lets you play to the end.";
     return;
@@ -110,6 +111,7 @@ function logRun(time, points, cut) {
   const entry = [Math.round(time * 1e4) / 1e4, points];
   if (cut) entry.push(cut.t, cut.u, cut.v, cut.heading, cut.speed);
   runEvents.push(entry);
+  if (points != RUN_BREAK) judged++;
   if (practice) return;
   energy = nextEnergy(energy, points, runModifiers, CONFIG);
   if (energy <= 0) runFailed = true;
@@ -174,9 +176,10 @@ async function startMap(practiceRun = null) {
   stopPreview();
   practice = practiceRun;
   runModifiers = practice ? options.modifiers.value.filter((m) => !practice.builtIn && !PRACTICE_IGNORES.includes(m)) : [...options.modifiers.value];
+  if (endless) runModifiers = runModifiers.filter((m) => m != 'noFail'); // or it would never end
   runConfig = modifiedConfig(runModifiers, CONFIG);
   const ranked = rankedSong();
-  runTicket = practice || !loggedIn || !ranked ? null : requestRunTicket({ ...ranked, difficulty: selected_difficulty, modifiers: runModifiers });
+  runTicket = practice || endless || !ranked || !loginProviders.length ? null : requestRunTicket({ ...ranked, difficulty: selected_difficulty, modifiers: runModifiers });
   try {
     await loadAudio(selected_Song);
   } catch (e) {
@@ -188,6 +191,7 @@ async function startMap(practiceRun = null) {
   resetStats();
   setEnvironmentSettings();
   generateNotes();
+  if (endless) resumeEndless();
   clearEffects();
   resetCamera();
   canvasState = GAME;

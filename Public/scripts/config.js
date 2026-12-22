@@ -27,9 +27,12 @@ const CONFIG = {
   scoreMultipliers: {       // what each one multiplies the score by; active ones multiply together
     dots: 0.7, slow: 0.7, bigHitbox: 0.8, noBombs: 0.9, noWalls: 0.95,
     vanish: 1.1, ghost: 1.15, fast: 1.15, strict: 1.15, late: 1.1, oneLife: 1.1, mirror: 1, noFail: 0.7,
+    smallNotes: 1.1, faster: 1.3,
   },
   slowSpeed: 0.85,          // song speed for Slower song
   fastSpeed: 1.2,           // song speed for Faster song
+  fasterSpeed: 1.5,         // song speed for Much faster song
+  smallNoteSize: 40,        // noteSize for Small notes (bombs keep theirs)
   bigHitboxScale: 1.6,      // hitboxScale for Bigger hitboxes
   strictHitboxScale: 1.05,  // hitboxScale and cutAngleDegrees for Strict cuts
   strictCutAngleDegrees: 40,

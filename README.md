@@ -60,6 +60,14 @@ The server creates its tables itself at startup, so `.replit` turns off Replit's
 
 Liked songs (the heart on each song row, BeatSaver maps included) are saved per account in the database; guests keep theirs in the browser, and they move to the account on first login.
 
+Endless mode (songs back to back on one energy bar) and practice are never ranked. The best endless run is kept in the browser.
+
+**Challenge** on the results screen shares a link, `/?song=&difficulty=&score=&from=`, that opens the same song with a score to beat. The score in it is only a target: nothing is saved from it.
+
+## Crash reports
+
+Errors nobody caught in a player's browser are sent to the server (`Public/scripts/crash.js`), grouped by error and shown to admins at `/upload.html`. They carry the error, the screen and the browser, and nothing about the player.
+
 ## API
 
 | Route | What it does |
@@ -68,9 +76,12 @@ Liked songs (the heart on each song row, BeatSaver maps included) are saved per 
 | `GET /api/songs/:song/files/:file` | One song file, streamed from Dropbox |
 | `GET /api/scores?song=&difficulty=` | Top 10 scores, and the logged-in player's own rank |
 | `GET /api/me/scores` | The player's best run on every song (logged in) |
-| `POST /api/runs` | Start a run: `{song, difficulty, modifiers, hash}` returns a signed ticket (logged in). BeatSaver maps are `beatsaver:<id>` with their version `hash` |
+| `PUT /api/me` | Pick a player name: `{name}` (logged in). It wins over the login's name and updates old scores |
+| `POST /api/runs` | Start a run: `{song, difficulty, modifiers, hash}` returns a signed ticket. A guest's ticket lasts 7 days and counts once, for the account they log in to. BeatSaver maps are `beatsaver:<id>` with their version `hash` |
 | `POST /api/scores` | Save a run: `{ticket, events}`, scored on the server (logged in) |
 | `GET/DELETE /api/admin/scores?song=&difficulty=[&user=]` | List entries with ids / remove one (admin) |
+| `POST /api/crashes` | Report a browser error: `{message, stack, screen, device}` |
+| `GET/DELETE /api/admin/crashes` | List them, grouped by error / clear them (admin) |
 | `GET /api/me`, `POST /api/logout` | Current user, log out |
 | `GET /login`, `GET /discord` | Discord login and its callback |
 | `PUT /api/songs/:song/files/:file`, `POST /api/songs/refresh` | Upload a song file, re-read the song list (admins) |

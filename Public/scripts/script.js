@@ -41,7 +41,7 @@ async function preload() {
   userInfo = me.user || null;
   loginProviders = me.providers || [];
   loggedIn = Boolean(userInfo);
-  if (loggedIn) await loadAccountOptions();
+  if (loggedIn) await loadAccountOptions().then(showOptions);
   renderAccount();
 
   songs = playableSongs(list);
@@ -51,7 +51,7 @@ async function preload() {
   renderSongViews();
   renderSongList();
   loadLikes().then(renderSongList);
-  loadBests().then(() => { renderSongList(); if (loaded) renderDifficulties(); });
+  sendGuestRuns().then(loadBests).then(() => { renderSongList(); if (loaded) renderDifficulties(); });
 
   try {
     sliceBuffer = await loadSoundBuffer('sounds/HitShortRight2.ogg');
@@ -60,11 +60,15 @@ async function preload() {
   }
 
   if (selected_Song) await loadSong(selected_Song);
+  await openChallenge();
 
   prld = true;
 }
 
 const FPS_IN_URL = new URLSearchParams(location.search).has('fps');
+
+// Battery saver draws one pixel per CSS pixel; the menus and HUD are HTML, so they stay sharp.
+const drawDensity = () => Math.min(window.devicePixelRatio || 1, options.battery_Saver.value ? 1 : matchMedia('(pointer: coarse)').matches ? 1.5 : 2);
 
 function setup() {
   document.oncontextmenu = function() {
@@ -72,7 +76,7 @@ function setup() {
   };
 
   // Phones report 3x; drawing that many pixels in WebGL costs more frames than it is worth.
-  canvas = createCanvas(innerWidth, innerHeight, Math.min(window.devicePixelRatio || 1, matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
+  canvas = createCanvas(innerWidth, innerHeight, drawDensity());
   resetCamera();
   initRenderer();
 
@@ -129,13 +133,13 @@ function game() {
     if (!song_audio.isPlaying()) song_audio.play();
     drawTrail();
   } else {
-    if (song_audio.isPlaying()) song_audio.pause();
+    if (song_audio && song_audio.isPlaying()) song_audio.pause(); // none yet while an endless run's first song loads
     hideTrail();
   }
 }
 
-function keyPressed() {
-  if (keyCode == 32 && canvasState == GAME && !isTyping()) {
+function keyPressed(event) {
+  if (event.code == options.keys.pause && canvasState == GAME && !isTyping()) {
     paused = true;
     return false;
   }

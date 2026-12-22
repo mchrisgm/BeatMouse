@@ -33,6 +33,20 @@ function createScores(opts) {
     return { improved: true, best: score };
   }
 
+  // A guest's run belongs to the first account that sends it. True when that is this one.
+  // shortcut: kept in memory, fine for the one local server this store is for; db.js saves it.
+  const guestRuns = new Map();
+  async function claimGuestRun(run, userId) {
+    if (!guestRuns.has(run)) guestRuns.set(run, userId);
+    return guestRuns.get(run) === userId;
+  }
+
+  // Puts a player's new name on the scores they already have.
+  async function rename(userId, name) {
+    for (const board of Object.values(await store.read())) for (const e of board) if (e.id === userId) e.name = name;
+    store.changed();
+  }
+
   async function rank(song, difficulty, userId) {
     const board = (await store.read())[key(song, difficulty)] || [];
     const i = board.findIndex((e) => e.id === userId);
@@ -70,7 +84,7 @@ function createScores(opts) {
     store.changed();
   }
 
-  return { top, topWithIds, rank, ofUser, submit, remove, removeUser, flush: store.flush };
+  return { top, topWithIds, rank, ofUser, submit, claimGuestRun, rename, remove, removeUser, flush: store.flush };
 }
 
 module.exports = { createScores };

@@ -20,7 +20,7 @@ function movePlayer(targetX, targetY, dt) {
       [from, moveSpeed[axis]] = easeHome(from, moveSpeed[axis], dt);
       return from;
     }
-    const to = stepToward(from, target, CONFIG.joystickSpeed, dt);
+    const to = stepToward(from, target, CONFIG.joystickSpeed * options.move_Speed.value / 100, dt);
     moveSpeed[axis] = (to - from) / dt;
     return to;
   };
@@ -34,14 +34,14 @@ function joystick_movement(dt) {
   else movePlayer(null, null, dt);
 }
 
-// A/D step aside, Q/E half as far, Shift crouches, W/S look up and down.
+// The keys in Settings > Controls: step aside, or half as far, crouch, and look up and down.
 function keyboard_movement(dt) {
-  const held = (code) => !isTyping() && keycodeIsDown(code);
-  const side = canvasState != GAME ? null : held('KeyA') ? -50 : held('KeyD') ? 50 : held('KeyE') ? 25 : held('KeyQ') ? -25 : null;
-  movePlayer(side, held('ShiftLeft') ? 50 : null, dt);
+  const held = (action) => !isTyping() && keycodeIsDown(options.keys[action]);
+  const side = canvasState != GAME ? null : held('left') ? -50 : held('right') ? 50 : held('halfRight') ? 25 : held('halfLeft') ? -25 : null;
+  movePlayer(side, held('duck') ? 50 : null, dt);
 
   // The view eases to its new angle the way the player eases back.
-  const target = held('KeyW') ? -0.4 : held('KeyS') ? 0.4 : 0;
+  const target = held('lookUp') ? -0.4 : held('lookDown') ? 0.4 : 0;
   const [offset, speed] = easeHome(tiltRotation - target, moveSpeed.tilt, dt);
   moveSpeed.tilt = speed;
   cam.tilt(target + offset - tiltRotation);

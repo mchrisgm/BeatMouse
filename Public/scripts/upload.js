@@ -76,6 +76,31 @@ form.addEventListener("submit", async (event) => {
   }
 });
 
+// Errors from players' browsers (scripts/crash.js), one entry per kind.
+async function showCrashes() {
+  const res = await fetch("/api/admin/crashes").catch(() => null);
+  const { crashes } = res && res.ok ? await res.json() : { crashes: null };
+  const line = (text) => Object.assign(document.createElement("li"), { textContent: text });
+  document.getElementById("crash-list").replaceChildren(...(!crashes ? [line("Couldn't load them. Reload to try again.")] : !crashes.length ? [line("None. Good news.")]
+    : crashes.map((c) => {
+      const li = document.createElement("li");
+      const details = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = `${c.message} (${c.count} time${c.count == 1 ? "" : "s"}, last ${new Date(c.last).toLocaleString()})`;
+      const stack = document.createElement("pre");
+      stack.textContent = `Screen: ${c.screen}\nDevice: ${c.device}\n${c.stack}`;
+      details.append(summary, stack);
+      li.append(details);
+      return li;
+    })));
+  document.getElementById("crashes-clear").hidden = !crashes || !crashes.length;
+  document.getElementById("crashes").hidden = false;
+}
+document.getElementById("crashes-clear").addEventListener("click", async () => {
+  await fetch("/api/admin/crashes", { method: "DELETE" });
+  showCrashes();
+});
+
 (async () => {
   const res = await fetch("/api/me");
   const { user, loginEnabled } = res.ok ? await res.json() : {};
@@ -92,6 +117,7 @@ form.addEventListener("submit", async (event) => {
   } else {
     statusText.textContent = `Logged in as ${user.name}.`;
     form.hidden = false;
+    showCrashes();
     // Suggest the albums that already exist.
     const songs = await fetch("/api/songs").then((r) => (r.ok ? r.json() : [])).catch(() => []);
     for (const name of new Set(songs.map((s) => s.album).filter(Boolean))) document.getElementById("albums").append(new Option(name));

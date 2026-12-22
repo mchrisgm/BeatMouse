@@ -7,11 +7,12 @@ const { rateLimit } = require('express-rate-limit');
 const asyncHandler = require('express-async-handler');
 const mime = require('mime');
 const { createAuth } = require('./auth');
-const { createRuns } = require('./runs');
+const { createRuns, GUEST } = require('./runs');
+const { createCrashes, readCrash } = require('./crashes');
 const { validModifiers } = require('../Public/scripts/scoring.js');
 const { CONFIG } = require('../Public/scripts/config.js');
 const { createBeatsage } = require('./beatsage');
-const { isSafeSongPath, isUploadableFile } = require('./names');
+const { isSafeSongPath, isUploadableFile, playerName } = require('./names');
 
 const limiter = (windowMinutes, limit) =>
   rateLimit({ windowMs: windowMinutes * 60 * 1000, limit, standardHeaders: 'draft-7', legacyHeaders: false });
@@ -23,7 +24,7 @@ function contentType(file) {
   return mime.getType(file) || 'application/octet-stream';
 }
 
-function createApp({ catalog, scores, likes, users, dbx, oauth, google, apple, baseUrl, jwtSecret, secureCookies = false, adminIds = [], log, fetchImpl = fetch, verifiers }) {
+function createApp({ catalog, scores, likes, users, crashes = createCrashes(), dbx, oauth, google, apple, baseUrl, jwtSecret, secureCookies = false, adminIds = [], log, fetchImpl = fetch, verifiers }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1); // Heroku and Replit sit behind one proxy; needed for per-IP rate limits
@@ -120,11 +121,14 @@ function createApp({ catalog, scores, likes, users, dbx, oauth, google, apple, b
     res.json({ scores: await scores.ofUser(req.user.id) });
   }));
 
-  app.post('/api/runs', limiter(1, 20), auth.requireUser, express.json({ limit: '1kb' }), songsReady, asyncHandler(async (req, res) => {
+  // Guests get a ticket too, so a run they play before logging in can still count.
+  app.post('/api/runs', limiter(1, 20), express.json({ limit: '1kb' }), songsReady, asyncHandler(async (req, res) => {
     const { song, difficulty, modifiers = [], hash } = req.body || {};
     if (typeof song !== 'string' || typeof difficulty !== 'string') return res.status(400).json({ error: 'song and difficulty are required' });
     if (!validModifiers(modifiers, CONFIG)) return res.status(400).json({ error: 'Unknown or conflicting modifiers' });
-    const ticket = await runs.start(req.user, song, difficulty, modifiers, hash);
+    const user = await auth.currentUser(req);
+    if (!user && !jwtSecret) return res.status(401).json({ error: 'Log in first' });
+    const ticket = await runs.start(user || GUEST, song, difficulty, modifiers, hash);
     if (!ticket) return res.status(400).json({ error: 'Unknown song or difficulty' });
     res.json({ ticket });
   }));
@@ -133,7 +137,8 @@ function createApp({ catalog, scores, likes, users, dbx, oauth, google, apple, b
   app.post('/api/scores', limiter(1, 10), auth.requireUser, express.json({ limit: '300kb' }), songsReady, asyncHandler(async (req, res) => {
     const run = await runs.check(req.user, req.body && req.body.ticket, req.body && req.body.events);
     if (run.error) return res.status(400).json({ error: run.error });
-    const { song, difficulty, score, hit, notes } = run;
+    const { song, difficulty, score, hit, notes, guestRun } = run;
+    if (guestRun && !(await scores.claimGuestRun(guestRun, req.user.id))) return res.status(400).json({ error: 'That run is already on another account' });
     res.json(await scores.submit({ song, difficulty, user: req.user, score, hit, notes }));
   }));
 
@@ -167,6 +172,33 @@ function createApp({ catalog, scores, likes, users, dbx, oauth, google, apple, b
     if (!status) return res.status(502).json({ error: 'Could not reach Beat Sage' });
     res.set('Cache-Control', 'no-store');
     res.json({ status });
+  }));
+
+  app.put('/api/me', limiter(1, 5), auth.requireUser, express.json({ limit: '1kb' }), asyncHandler(async (req, res) => {
+    const name = playerName(req.body.name);
+    if (!name) return res.status(400).json({ error: "Use 2 to 20 letters, numbers, spaces or _ . ' ! -" });
+    await users.setName(req.user.id, name);
+    await scores.rename(req.user.id, name);
+    res.json({ name });
+  }));
+
+  // An error in a player's browser. Players send these without logging in, so nothing about who they are is kept.
+  app.post('/api/crashes', limiter(10, 10), express.json({ limit: '8kb' }), asyncHandler(async (req, res) => {
+    const crash = readCrash(req.body);
+    if (!crash) return res.status(400).json({ error: 'message is required' });
+    log.error('browser error', crash);
+    await crashes.add(crash);
+    res.status(204).end();
+  }));
+
+  app.get('/api/admin/crashes', limiter(1, 60), auth.requireAdmin, asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ crashes: await crashes.list() });
+  }));
+
+  app.delete('/api/admin/crashes', limiter(1, 60), auth.requireAdmin, asyncHandler(async (req, res) => {
+    await crashes.clear();
+    res.status(204).end();
   }));
 
   // Deletes the account: its logins, likes and leaderboard entries, and ends every session.

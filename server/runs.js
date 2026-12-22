@@ -1,6 +1,7 @@
 // Server-checked scores. The browser can be edited, so it never reports a score: it asks for a signed
 // ticket when a run starts, then sends a log of what happened to each note. The server replays that log
 // against its own copy of the map and works the score out itself.
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { readInfo, readBeatmap, mapTimer, scoringNotes } = require('../Public/scripts/mapformat.js');
 const { judgeCut, noteHeading, scoreMultiplier, songSpeed, modifiedConfig, modifiedHeading, nextEnergy } = require('../Public/scripts/scoring.js');
@@ -13,6 +14,9 @@ const SAME_NOTE = 1e-3; // the log rounds times to 0.1 ms
 // Notes are cut up to 0.15 s early and missed 0.25 s late, so the log can run this far out of time order.
 const ORDER_SLACK = 0.5;
 const TICKET_TTL = '3h';
+// A guest's run waits in their browser until they log in, then counts for the first account that sends it.
+const GUEST = { id: 'guest' };
+const GUEST_TICKET_TTL = '7d';
 // Leeway for audio start-up and latency, so a run can't finish sooner than its last note minus this.
 const START_SLACK_SECONDS = 3;
 
@@ -59,10 +63,11 @@ function createRuns({ catalog, dbx, secret, log, fetchImpl }) {
     const iat = Math.floor(Date.now() / 1000); // the song is already playing while a BeatSaver map is fetched below
     if (isBeatsaverSong(songName) && !(await beatsaver.isCurrent(songName, hash))) return null;
     if (!(await notesOf(songName, difficulty, hash))) return null;
-    return jwt.sign({ song: songName, difficulty, modifiers, hash, iat }, secret, { subject: user.id, expiresIn: TICKET_TTL, audience: 'run' });
+    return jwt.sign({ song: songName, difficulty, modifiers, hash, iat }, secret,
+      { subject: user.id, expiresIn: user === GUEST ? GUEST_TICKET_TTL : TICKET_TTL, audience: 'run', jwtid: crypto.randomUUID() });
   }
 
-  // Returns { error } or { song, difficulty, score, hit, notes }.
+  // Returns { error } or { song, difficulty, score, hit, notes }, plus guestRun: the ticket's id when a guest played it.
   async function check(user, ticket, events) {
     let run;
     try {
@@ -70,7 +75,7 @@ function createRuns({ catalog, dbx, secret, log, fetchImpl }) {
     } catch {
       return { error: 'Run ticket is missing or expired' };
     }
-    if (run.sub !== user.id) return { error: 'Run ticket belongs to someone else' };
+    if (run.sub !== user.id && run.sub !== GUEST.id) return { error: 'Run ticket belongs to someone else' };
     const chartNotes = await notesOf(run.song, run.difficulty, run.hash);
     if (!chartNotes) return { error: 'Unknown song' };
     const modifiers = run.modifiers || [];
@@ -83,7 +88,7 @@ function createRuns({ catalog, dbx, secret, log, fetchImpl }) {
       log.warn('score rejected: run finished too fast', { userId: user.id, song: run.song });
       return { error: 'Run finished faster than the song' };
     }
-    return { song: run.song, difficulty: run.difficulty, ...result };
+    return { song: run.song, difficulty: run.difficulty, ...result, ...(run.sub === GUEST.id && { guestRun: run.jti }) };
   }
 
   return { start, check };
@@ -140,4 +145,4 @@ function closestUnused(notes, used, t) {
   return best;
 }
 
-module.exports = { createRuns, replay };
+module.exports = { createRuns, replay, GUEST };

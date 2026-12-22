@@ -270,11 +270,13 @@ function roundedBox(half, r, m, stretch = [1, 1, 1]) {
 // One instance's shader values: colour and alpha, fog amount/near/far and radial, then emissive, rim, gloss
 // (or the force field's size), the grid and its colour.
 const meshValues = new Float32Array(19);
+let meshLight = 1; // below 1 while the background is drawn with Background dim on
 
 function drawMesh(mesh, rgb, o = {}) {
   const kind = o.field ? 'FIELD' : o.candy ? 'CANDY' : o.emissive == 1 && !o.grid ? 'EMIT' : 'LIT';
   const v = meshValues;
-  v[0] = rgb[0] / 255; v[1] = rgb[1] / 255; v[2] = rgb[2] / 255;
+  const light = meshLight / 255;
+  v[0] = rgb[0] * light; v[1] = rgb[1] * light; v[2] = rgb[2] * light;
   v[3] = o.alpha == null ? 1 : o.alpha;
   v[4] = o.fog == null ? 1 : o.fog;
   v[5] = o.fogNear || 700;
@@ -284,7 +286,7 @@ function drawMesh(mesh, rgb, o = {}) {
   else { v[8] = o.emissive || 0; v[9] = o.rim || 0; v[10] = o.gloss || 0; }
   if (o.grid) {
     v.set(o.grid, 12);
-    v[16] = o.gridColor[0] / 255; v[17] = o.gridColor[1] / 255; v[18] = o.gridColor[2] / 255;
+    v[16] = o.gridColor[0] * light; v[17] = o.gridColor[1] * light; v[18] = o.gridColor[2] * light;
   } else {
     v[12] = 0; v[13] = 1; v[14] = 1; v[15] = 0;
   }
@@ -354,9 +356,11 @@ function drawEnvironment() {
   const ctx = { t: millis() / 1000, beat, pulse, odd: Math.floor(beat) % 2, A, B, mid, dim: 1, lights };
   stageCtx = ctx;
   // Thick coloured fog, lifted with the centre lights (or the beat) and on every cut.
+  const bright = 1 - options.background_Dim.value / 100;
   const centre = lights.active ? Math.min(1.3, 0.35 + 0.65 * lightLevel(4)) : 1 + 0.25 * pulse;
   const lift = (centre + 0.35 * sceneFx.flash) * (stage.night || 1);
-  fogColor = [0.025 + mid[0] / 255 * 0.26 * lift, 0.03 + mid[1] / 255 * 0.2 * lift, 0.06 + mid[2] / 255 * 0.3 * lift];
+  fogColor = [0.025 + mid[0] / 255 * 0.26 * lift, 0.03 + mid[1] / 255 * 0.2 * lift, 0.06 + mid[2] / 255 * 0.3 * lift].map((x) => x * bright);
+  meshLight = bright;
 
   // Coloured haze behind everything: the left lights on the left, the right on the right.
   // It writes no depth, so suns and stars further back still show through it.
@@ -374,6 +378,7 @@ function drawEnvironment() {
   blendMode(BLEND);
 
   drawStage(stage, ctx);
+  meshLight = 1;
   drawTrack(L, R, mid, pulse);
 }
 
@@ -448,7 +453,7 @@ const sparks = [];
 
 function spawnCut(block) {
   sceneFx.flash = 1;
-  if (!options.cut_Effects.value) return;
+  if (!options.cut_Effects.value || options.battery_Saver.value) return;
   const rgb = block.color.levels.slice(0, 3);
   const a = block.rotation;
   // The halves fly apart across the cut line (local x after the cube's rotation).

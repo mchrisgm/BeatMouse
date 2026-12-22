@@ -18,4 +18,12 @@ function isUploadableFile(name) {
   return isSafeName(name) && UPLOAD_EXTENSIONS.some((ext) => name.toLowerCase().endsWith(ext));
 }
 
-module.exports = { isSafeName, isSafeSongPath, isUploadableFile, UPLOAD_EXTENSIONS };
+// A player name with spaces tidied, or null when it can't be used: 2 to 20 letters, digits and a few marks,
+// so no invisible characters and nothing that breaks a leaderboard row.
+function playerName(name) {
+  if (typeof name !== 'string') return null;
+  const tidy = name.normalize('NFC').trim().replace(/\s+/g, ' ');
+  return [...tidy].length >= 2 && [...tidy].length <= 20 && /^[\p{L}\p{M}\p{N} _.'!-]+$/u.test(tidy) && /[\p{L}\p{N}]/u.test(tidy) ? tidy : null;
+}
+
+module.exports = { playerName, isSafeName, isSafeSongPath, isUploadableFile, UPLOAD_EXTENSIONS };

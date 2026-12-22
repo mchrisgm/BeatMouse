@@ -45,6 +45,7 @@ const app = createApp({
   scores,
   likes,
   users,
+  crashes: db ? db.crashes : undefined,
   dbx,
   oauth,
   google,

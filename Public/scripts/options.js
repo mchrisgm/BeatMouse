@@ -15,8 +15,8 @@ function loadOptions() {
   saveOptions();
 }
 
-// Sound delay depends on the device's speakers or headphones, so these stay out of the account.
-const DEVICE_OPTIONS = ['bluetooth', 'song_Timing'];
+// These depend on the device: its speakers or headphones, and how fast it is. So they stay out of the account.
+const DEVICE_OPTIONS = ['bluetooth', 'song_Timing', 'battery_Saver'];
 
 let optionsUploadTimer = null;
 function saveOptions() {

@@ -34,12 +34,19 @@ function createUsers(opts) {
     if (avatar !== undefined) user.avatar = avatar;
     if (!user.providers.includes(provider)) user.providers.push(provider);
     store.changed();
-    return { id, name: user.name, avatar: user.avatar };
+    return { id, name: user.customName || user.name, avatar: user.avatar };
   }
 
   async function get(id) {
     const user = (await load()).users[id];
-    return user ? { id, name: user.name, avatar: user.avatar } : null;
+    return user ? { id, name: user.customName || user.name, avatar: user.avatar } : null;
+  }
+
+  // A name the player picked. It wins over the one their login gives us on every sign-in.
+  async function setName(id, name) {
+    const { users } = await load();
+    (users[id] ||= { name, avatar: null, providers: [], created: new Date().toISOString() }).customName = name;
+    store.changed();
   }
 
   async function isRevoked(id, issuedAt) {
@@ -64,7 +71,7 @@ function createUsers(opts) {
     store.changed();
   }
 
-  return { signIn, get, isRevoked, remove, getSettings, setSettings, flush: store.flush };
+  return { signIn, get, setName, isRevoked, remove, getSettings, setSettings, flush: store.flush };
 }
 
 module.exports = { createUsers };

@@ -59,3 +59,8 @@ a {
 #log .error {
   color: #ff8a7a;
 }
+
+#crash-list pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

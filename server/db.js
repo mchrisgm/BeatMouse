@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const { Pool } = require('pg');
+const { MAX_CRASHES } = require('./crashes');
 
 const MAX_LIKES_PER_USER = 5000;
 const BOARD_SIZE = 100;
@@ -16,6 +17,14 @@ CREATE INDEX IF NOT EXISTS scores_board ON scores (song, difficulty, score DESC)
 CREATE INDEX IF NOT EXISTS scores_user ON scores (user_id);
 CREATE TABLE IF NOT EXISTS likes (user_id text NOT NULL, song text NOT NULL, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, song));
 CREATE TABLE IF NOT EXISTS users (id text PRIMARY KEY, name text NOT NULL, avatar text, providers text[] NOT NULL DEFAULT '{}', created timestamptz NOT NULL DEFAULT now());
+-- The name a player picked, which wins over the one their login gives us.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS custom_name text;
+-- Runs guests played before logging in, and the account each one went to, so a run counts once.
+CREATE TABLE IF NOT EXISTS guest_runs (run text PRIMARY KEY, user_id text NOT NULL, at timestamptz NOT NULL DEFAULT now());
+-- Errors in players' browsers, one row per kind of error.
+CREATE TABLE IF NOT EXISTS crashes (
+  id text PRIMARY KEY, message text NOT NULL, stack text NOT NULL, screen text NOT NULL, device text NOT NULL,
+  count integer NOT NULL DEFAULT 1, first_at timestamptz NOT NULL DEFAULT now(), last_at timestamptz NOT NULL DEFAULT now());
 -- One row per player setting, so new settings need no schema change.
 CREATE TABLE IF NOT EXISTS settings (user_id text NOT NULL, setting text NOT NULL, value jsonb NOT NULL, PRIMARY KEY (user_id, setting));
 CREATE TABLE IF NOT EXISTS links (link text PRIMARY KEY, user_id text NOT NULL);
@@ -118,6 +127,14 @@ function openDatabase({ url, dbx, dir, log, pool = new Pool({ connectionString: 
       const best = await q('SELECT score FROM scores WHERE song=$1 AND difficulty=$2 AND user_id=$3', [song, difficulty, user.id]);
       return { improved: false, best: best.rows[0].score };
     },
+    // A guest's run belongs to the first account that sends it. True when that is this one.
+    async claimGuestRun(run, userId) {
+      await q("DELETE FROM guest_runs WHERE at < now() - interval '30 days'"); // their tickets ran out long ago
+      await q('INSERT INTO guest_runs (run, user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [run, userId]);
+      return (await q('SELECT 1 FROM guest_runs WHERE run=$1 AND user_id=$2', [run, userId])).rowCount > 0;
+    },
+    // Puts a player's new name on the scores they already have.
+    async rename(userId, name) { await q('UPDATE scores SET name=$2 WHERE user_id=$1', [userId, name]); },
     async rank(song, difficulty, userId) {
       const { rows } = await q(`SELECT me.score, (SELECT count(*) FROM scores s WHERE s.song=$1 AND s.difficulty=$2
           AND (s.score > me.score OR (s.score = me.score AND s.at < me.at)))::int + 1 AS rank
@@ -130,7 +147,10 @@ function openDatabase({ url, dbx, dir, log, pool = new Pool({ connectionString: 
     async remove(song, difficulty, userId) {
       return (await q('DELETE FROM scores WHERE song=$1 AND difficulty=$2 AND user_id=$3', [song, difficulty, userId])).rowCount > 0;
     },
-    async removeUser(userId) { await q('DELETE FROM scores WHERE user_id=$1', [userId]); },
+    async removeUser(userId) {
+      await q('DELETE FROM scores WHERE user_id=$1', [userId]);
+      await q('DELETE FROM guest_runs WHERE user_id=$1', [userId]);
+    },
     flush,
   };
 
@@ -163,12 +183,15 @@ function openDatabase({ url, dbx, dir, log, pool = new Pool({ connectionString: 
           name = COALESCE($2, users.name),
           avatar = CASE WHEN $5 THEN $3 ELSE users.avatar END,
           providers = CASE WHEN $4 = ANY(users.providers) THEN users.providers ELSE users.providers || $4 END
-        RETURNING name, avatar`, [id, name ? String(name).slice(0, 64) : null, avatar ?? null, provider, avatar !== undefined]);
+        RETURNING COALESCE(custom_name, name) AS name, avatar`, [id, name ? String(name).slice(0, 64) : null, avatar ?? null, provider, avatar !== undefined]);
       return { id, name: rows[0].name, avatar: rows[0].avatar };
     },
     async get(id) {
-      const { rows } = await q('SELECT name, avatar FROM users WHERE id=$1', [id]);
+      const { rows } = await q('SELECT COALESCE(custom_name, name) AS name, avatar FROM users WHERE id=$1', [id]);
       return rows.length ? { id, ...rows[0] } : null;
+    },
+    async setName(id, name) {
+      await q('INSERT INTO users (id, name, custom_name) VALUES ($1,$2,$2) ON CONFLICT (id) DO UPDATE SET custom_name=$2', [id, name]);
     },
     async isRevoked(id, issuedAt) {
       const { rows } = await q('SELECT at FROM revoked WHERE user_id=$1', [id]);
@@ -198,7 +221,20 @@ function openDatabase({ url, dbx, dir, log, pool = new Pool({ connectionString: 
     flush,
   };
 
-  return { scores, likes, users, ready, close: () => pool.end() };
+  const crashes = {
+    async add({ id, message, stack, screen, device }) {
+      await q(`INSERT INTO crashes (id, message, stack, screen, device) SELECT $1,$2,$3,$4,$5
+          WHERE EXISTS (SELECT 1 FROM crashes WHERE id=$1) OR (SELECT count(*) FROM crashes) < $6
+        ON CONFLICT (id) DO UPDATE SET count=crashes.count+1, last_at=now(), stack=EXCLUDED.stack, screen=EXCLUDED.screen, device=EXCLUDED.device`,
+      [id, message, stack, screen, device, MAX_CRASHES]);
+    },
+    async list() {
+      return (await q('SELECT id, message, stack, screen, device, count, first_at AS first, last_at AS last FROM crashes ORDER BY last_at DESC LIMIT 100')).rows;
+    },
+    async clear() { await q('DELETE FROM crashes'); },
+  };
+
+  return { scores, likes, users, crashes, ready, close: () => pool.end() };
 }
 
 module.exports = { openDatabase };
