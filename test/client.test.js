@@ -449,3 +449,33 @@ test('the tutorial waits at every lesson, block, bomb and wall until the player 
   assert.equal(t.tutorialWaits(), true, 'and waits if they step back too soon');
   assert.equal(at(7.1), 'lesson', 'the next part starts once the wall has passed');
 });
+
+test('a wall hits the player standing in it, not the blade, and can be dodged', () => {
+  const { CONFIG } = require('../Public/scripts/config.js');
+  const eyeZ = CONFIG.beatZ + 455;
+  const cam = {};
+  const { Obstacle } = load('obstacle.js', {
+    CONFIG, cam, BEAT_Z: CONFIG.beatZ, noteSpeed: 1000, levelScheme: { W: [255, 0, 0] }, color: () => ({}),
+    laneX: (x) => -90 + 60 * x, laneY: (y) => 55 - 50 * y, createVector: (x, y, z) => ({ x, y, z }),
+    blade: { x: 0, y: 0 }, width: 0, height: 0,
+  }, 'Obstacle');
+  // The song time a wall on beat time 1, a second long, first hits a player at x, y (offsets from standing), or null.
+  const hitAt = (wall, x, y) => {
+    Object.assign(cam, { eyeX: x, eyeY: y - CONFIG.eyeHeight, eyeZ });
+    const o = new Obstacle(1, 1, ...wall);
+    const hits = [];
+    for (let t = 0; t < 4; t += 0.01) { o.move(t); if (o.playerEntered()) hits.push(t); }
+    assert.ok(hits.length <= 1, 'one hit per visit');
+    return hits.length ? hits[0] : null;
+  };
+  const middle = [1, 0, 2, 5], left3 = [0, 0, 3, 5], left2 = [0, 0, 2, 5], crouch = [0, 2, 4, 3];
+  assert.ok(Math.abs(hitAt(middle, 0, 0) - 1.455) < 0.02, 'when it reaches the player, not the beat line');
+  assert.equal(hitAt(middle, 50, 0), null);
+  assert.equal(hitAt(middle, -50, 0), null);
+  assert.ok(hitAt(left3, 0, 0));
+  assert.equal(hitAt(left3, 50, 0), null);
+  assert.equal(hitAt(left2, 0, 0), null, 'a wall beside the player is harmless');
+  assert.ok(hitAt(left2, -50, 0), 'until they step into it');
+  assert.ok(hitAt(crouch, 0, 0));
+  assert.equal(hitAt(crouch, 0, 50), null, 'ducking clears it');
+});

@@ -192,8 +192,8 @@ function displayMap() {
     obstacle.move(t);
     if (!obstacle.isVisible()) continue;
     obstacle.display();
-    // The blade is the player's body here: moving it into a wall breaks the combo, like walls hurt in VR.
-    if (sp && !paused && obstacle.bladeEntered()) {
+    // Being inside a wall breaks the combo, once each time the player gets into it.
+    if (sp && !paused && obstacle.playerEntered()) {
       combo = 0;
       logRun(t, RUN_BREAK);
       showPopup("Wall", width / 2, height * 0.7, "rgb(255, 60, 90)", true);

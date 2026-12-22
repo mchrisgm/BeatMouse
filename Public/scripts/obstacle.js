@@ -18,24 +18,20 @@ class Obstacle {
     this.pos = createVector(laneX(x + (w - 1) / 2), (bottom + top) / 2, BEAT_Z - time * noteSpeed);
     this.z0 = this.pos.z;
     this.length = duration * noteSpeed;
-    this.bladeInside = false;
+    this.playerInside = false;
   }
 
   move(t) {
     this.pos.z = this.z0 + t * noteSpeed;
   }
 
-  // True on the frame the blade moves into the wall while the wall is passing the beat line.
-  bladeEntered() {
-    let inside = false;
-    if (this.pos.z >= BEAT_Z && this.pos.z - this.length <= BEAT_Z) {
-      const a = screenPosition(createVector(this.pos.x - this.width / 2, this.pos.y - this.h / 2, BEAT_Z));
-      const b = screenPosition(createVector(this.pos.x + this.width / 2, this.pos.y + this.h / 2, BEAT_Z));
-      const x = blade.x - width / 2, y = blade.y - height / 2;
-      inside = x > Math.min(a.x, b.x) && x < Math.max(a.x, b.x) && y > Math.min(a.y, b.y) && y < Math.max(a.y, b.y);
-    }
-    const entered = inside && !this.bladeInside;
-    this.bladeInside = inside;
+  // True on the frame the player, whose head is the camera, ends up inside the wall.
+  playerEntered() {
+    const inside = this.pos.z >= cam.eyeZ && this.pos.z - this.length <= cam.eyeZ
+      && Math.abs(cam.eyeX - this.pos.x) < this.width / 2 - CONFIG.wallMargin
+      && Math.abs(cam.eyeY - this.pos.y) < this.h / 2;
+    const entered = inside && !this.playerInside;
+    this.playerInside = inside;
     return entered;
   }
 
