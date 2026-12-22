@@ -15,11 +15,12 @@ function easeHome(offset, speed, dt) {
 function joystick_movement() {
   const dt = Math.min(deltaTime, 50) / 1000;
   if (!dt) return;
-  const step = (from, to) => from + Math.max(-5, Math.min(5, to - from));
+  const most = CONFIG.joystickSpeed * dt;
+  const step = (from, to) => from + Math.max(-most, Math.min(most, to - from));
   const inGame = canvasState == GAME;
   const oldX = cam.eyeX, oldY = cam.eyeY + CONFIG.eyeHeight;
   let x, y;
-  if (inGame && (joystick.x || joystick.y)) {
+  if (inGame && joystick.held) {
     x = step(oldX, joystick.x * 50);
     y = step(oldY, joystick.y * (joystick.y > 0 ? 50 : 25));
     joystickSpeed.x = (x - oldX) / dt;
