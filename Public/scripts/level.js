@@ -134,8 +134,9 @@ function updateSwings(finish = false) {
     const { block, entry, multiplier } = s;
     const reached = s.path == blade.path ? alongCut(block.swing, blade) : -Infinity;
     s.furthest = Math.max(s.furthest, reached); // starts below 0 when the cut was seen before the note's middle
-    if (reached > block.cut.after) {
-      block.cut = roundCut({ ...block.cut, after: Math.min(reached, CONFIG.followLength) });
+    const after = reached * block.swing.stretch;
+    if (after > block.cut.after) {
+      block.cut = roundCut({ ...block.cut, after: Math.min(after, CONFIG.followLength) });
       const points = judgeCut(block.note, block.cut, runConfig);
       addPoints((points - block.score) * multiplier);
       block.score = entry[1] = points;

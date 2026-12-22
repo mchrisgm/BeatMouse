@@ -14,6 +14,7 @@ const CONFIG = {
   followPoints: 30,         // for the swing after the note
   followLength: 1.2,        // how far it has to carry on for all of them (Beat Saber: 60 degrees)
   followSeconds: 0.3,       // how long it has to get there
+  edgeMargin: 0.35,         // near a screen edge a swing only has to reach this close to it, in cube sizes
   centerPoints: 15,         // for cutting through the middle
   linkPoints: 20,           // the flat score of a chain link
 

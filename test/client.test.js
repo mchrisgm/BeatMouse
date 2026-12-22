@@ -334,6 +334,16 @@ test('a swing is measured from the note\'s middle back to where the blade turned
   assert.equal(alongCut(down, { x: 130, y: 160 }), 1.2);
 });
 
+test('near a screen edge the room there is counts as a full swing', () => {
+  const { edgeStretch } = load('functions.js', { addEventListener() {}, CONFIG: { edgeMargin: 0.35 }, width: 390, height: 844 }, 'edgeStretch');
+  const right = { x: 88, y: 420, heading: 0, unit: 65 }; // the left lane on a phone held upright
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 0.01, a + ' vs ' + b);
+  near(edgeStretch(right, 2, -1), 2 / (88 / 65 - 0.35)); // swinging in from the edge
+  assert.equal(edgeStretch(right, 1.2, 1), 1, 'plenty of room towards the middle');
+  assert.equal(edgeStretch({ ...right, x: 195 }, 2, -1), 1, 'and in the middle');
+  near(edgeStretch({ ...right, x: 5 }, 2, -1), 2 / 0.3);
+});
+
 test('the follow-through adds to a cut until the swing turns back', () => {
   const { CONFIG } = require('../Public/scripts/config.js');
   const scoring = require('../Public/scripts/scoring.js');
@@ -342,7 +352,7 @@ test('the follow-through adds to a cut until the swing turns back', () => {
     const blade = { x: 0, y: 0, path: [] };
     const note = { t: 0, heading: Math.PI / 2 };
     const cut = scoring.roundCut({ t: 0, u: 0, v: 0, heading: note.heading, before: 2, after: 0 });
-    const block = { note, cut, swing: { x: 0, y: 0, heading: note.heading, unit: 50 }, score: 85 };
+    const block = { note, cut, swing: { x: 0, y: 0, heading: note.heading, unit: 50, stretch: 1 }, score: 85 };
     const g = { ...scoring, CONFIG, alongCut, SWING_WOBBLE, blade, performance, paused: false, runConfig: CONFIG, runModifiers: [], rawScore: 170, score: 170,
       swings: [{ block, entry: [0, 85, 0, 0, 0, 0, 2, 0], multiplier: 2, path: blade.path, furthest: -Infinity, ends: Infinity }] };
     const { updateSwings } = load('level.js', g, 'updateSwings');

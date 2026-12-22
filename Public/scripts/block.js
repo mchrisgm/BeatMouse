@@ -146,9 +146,10 @@ class Block {
             // One cube size in pixels here. Small notes use the normal size, so they need the same swing.
             const unit = projectionSizeX * 2 / runConfig.hitboxScale * CONFIG.noteSize / this.size;
             const swing = { x: v.x, y: v.y, heading, unit };
+            swing.stretch = edgeStretch(swing, CONFIG.followLength, 1); // for the follow-through
             const cut = roundCut({ t: songTime(), u: (mx - v.x) / projectionSizeX * runConfig.hitboxScale,
               v: (my - v.y) / projectionSizeY * runConfig.hitboxScale, heading,
-              before: swingBefore(swing, blade.path), after: 0 });
+              before: swingBefore(swing, blade.path) * edgeStretch(swing, CONFIG.preSwingLength, -1), after: 0 });
             const points = judgeCut(this.note, cut, runConfig);
             if (points != null) {
               this.hit = true;

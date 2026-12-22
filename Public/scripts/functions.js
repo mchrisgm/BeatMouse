@@ -41,6 +41,16 @@ function endBladeFrame() {
 const alongCut = ({ x, y, heading, unit }, p) => ((p.x - x) * Math.cos(heading) + (p.y - y) * Math.sin(heading)) / unit;
 const SWING_WOBBLE = 0.15; // moving back by more than this many cube sizes ends a swing
 
+// Notes near a screen edge leave less room than a full swing needs. What to multiply a swing's reach by, so using
+// the room there is counts as all of it. way is -1 for the side the swing comes from, 1 for the side it goes to.
+function edgeStretch({ x, y, heading, unit }, needed, way) {
+  const dx = Math.cos(heading) * way, dy = Math.sin(heading) * way;
+  const across = dx > 0 ? (width - x) / dx : dx < 0 ? -x / dx : Infinity;
+  const down = dy > 0 ? (height - y) / dy : dy < 0 ? -y / dy : Infinity;
+  const room = Math.max(0.3, Math.min(across, down) / unit - CONFIG.edgeMargin); // 0.3: never a free swing
+  return Math.max(1, needed / room);
+}
+
 // How far before the note's middle the swing began: back along the path until the blade was coming from the other way.
 function swingBefore(cut, path) {
   let before = 0, furthest = -Infinity;
