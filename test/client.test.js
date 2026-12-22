@@ -420,11 +420,11 @@ test('an endless run plays every song once before repeating, never twice running
 });
 
 test('the tutorial waits at every lesson, block, bomb and wall until the player has done it', () => {
-  const g = { performance: { now: () => g.ms }, ms: 0, t: 0, songTime: () => g.t, blade: { x: 0, y: 0 }, cam: { eyeX: 0 }, width: 0, height: 0,
+  const g = { performance: { now: () => g.ms }, ms: 0, songTime: () => g.song_audio.offset, song_audio: { offset: 0, pause() {} }, blade: { x: 0, y: 0 }, cam: { eyeX: 0 }, width: 0, height: 0,
     createVector: (x, y, z) => ({ x, y, z }), screenPosition: (p) => p, laneX: (x) => -90 + 60 * x,
     beats: [{ type: 1, time: 3 }, { type: 1, time: 4 }, { type: 3, time: 5, lineIndex: 1, pos: { x: -30, y: 0, z: 0 } }], obstacles: [{ time: 6, length: 500 }], cameraDistance: () => 500, noteSpeed: 1000 };
   const t = load('training.js', g, 'startTutorial, updateTutorial, next: () => { tutorial.hold = null; }, tutorialWaits, waiting: () => tutorial.hold && tutorial.hold.kind');
-  const at = (seconds) => { g.t = seconds; t.updateTutorial(); return t.waiting(); };
+  const at = (seconds) => { g.song_audio.offset = seconds; t.updateTutorial(); return t.waiting(); };
   t.startTutorial();
   assert.equal(at(-0.5), 'lesson', 'before the first sound');
   assert.equal(at(2), 'lesson', 'until its button is pressed');
@@ -435,7 +435,8 @@ test('the tutorial waits at every lesson, block, bomb and wall until the player 
   assert.equal(at(2.95), null);
   g.beats[1].hit = true;
   assert.equal(at(3.95), null, 'a block cut before the wait needs none');
-  assert.equal(at(4.8), 'bomb');
+  assert.equal(at(4.9), 'bomb');
+  assert.ok(Math.abs(g.song_audio.offset - 4.75) < 1e-9, 'a late frame goes back to before the bomb can be hit');
   g.blade.x = 90;
   assert.equal(at(4.8), 'bomb', 'the hint stays up long enough to see');
   g.ms = 1500;

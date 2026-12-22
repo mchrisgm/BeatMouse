@@ -129,7 +129,11 @@ function updateTutorial() {
   if (tutorial.hold && stepDone(tutorial.hold)) tutorial.hold = null;
   while (!tutorial.hold && tutorial.steps.length && tutorial.steps[0].at <= songTime()) {
     const step = tutorial.steps.shift();
-    if (step.kind != 'note' || !stepDone(step)) tutorial.hold = { ...step, since: performance.now() };
+    if (step.kind == 'note' && stepDone(step)) continue;
+    tutorial.hold = { ...step, since: performance.now() };
+    // A slow frame can overshoot into the time a bomb can be hit, so go back to where the wait belongs.
+    song_audio.pause();
+    if (step.at > 0) song_audio.offset -= songTime() - step.at;
   }
 }
 
