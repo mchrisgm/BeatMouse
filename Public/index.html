@@ -82,7 +82,12 @@
                   <button type="button" id="song-timing-up" class="btn btn-ghost btn-sm" aria-label="Song timing plus 50 milliseconds">+</button>
                 </span>
                 <span id="song-timing-hint" class="setting-hint">Notes come before the beat? Press +. After it? Press &minus;.</span>
+                <button type="button" id="calibrate-button" class="btn btn-ghost btn-sm btn-block">Set it by slicing to a beat</button>
               </div>
+              <label class="setting setting-check">
+                <span class="setting-row"><span>Song previews</span><input type="checkbox" id="song-preview"></span>
+                <span class="setting-hint">Plays a clip when you pick a song.</span>
+              </label>
             </details>
             <details class="setting-group">
               <summary>Gameplay</summary>
@@ -121,6 +126,7 @@
                 <span class="setting-row"><span>Daily challenge reminder (6 PM)</span><input type="checkbox" id="daily-reminder"></span>
               </label>
               <h3 class="panel-subtitle">How to play</h3>
+              <button type="button" id="tutorial-button" class="btn btn-ghost btn-sm btn-block">Play the tutorial</button>
               <ul class="howto mouse-only">
                 <li>Swing the mouse through each block in the arrow's direction.</li>
                 <li><kbd>Space</kbd> pauses. <kbd>A</kbd> <kbd>D</kbd> dodge, <kbd>Shift</kbd> ducks, <kbd>W</kbd> <kbd>S</kbd> tilt.</li>
@@ -130,6 +136,7 @@
                 <li>The stick in the corner moves you. The button at the top pauses.</li>
               </ul>
             </details>
+            <p class="privacy-link"><a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>
             <button id="delete-account" class="btn btn-ghost btn-sm btn-danger" hidden>Delete my account</button>
           </section>
 
@@ -139,6 +146,24 @@
               <div class="search">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
                 <input type="search" id="song-search" placeholder="Search songs or artists" aria-label="Search songs" autocomplete="off">
+              </div>
+              <div id="song-tools" class="song-tools">
+                <select id="song-sort" aria-label="Sort songs">
+                  <option value="title">A to Z</option>
+                  <option value="shortest">Shortest first</option>
+                  <option value="longest">Longest first</option>
+                  <option value="slowest">Slowest first (BPM)</option>
+                  <option value="fastest">Fastest first (BPM)</option>
+                </select>
+                <select id="song-filter" aria-label="Filter songs">
+                  <option value="all">All songs</option>
+                  <option value="unplayed">Not cleared yet</option>
+                  <option value="Easy">Has Easy</option>
+                  <option value="Normal">Has Normal</option>
+                  <option value="Hard">Has Hard</option>
+                  <option value="Expert">Has Expert</option>
+                  <option value="ExpertPlus">Has Expert+</option>
+                </select>
               </div>
               <ul id="song-list" class="song-list"></ul>
               <button id="custom-song" class="btn btn-ghost btn-sm btn-block">Play a song zip from your device</button>
@@ -155,7 +180,10 @@
                 </div>
               </div>
               <div id="difficulty-list" class="difficulties" role="group" aria-label="Difficulty"></div>
-              <button id="play-button" class="btn btn-primary btn-lg btn-block">Play</button>
+              <div class="play-row">
+                <button id="play-button" class="btn btn-primary btn-lg">Play</button>
+                <button id="practice-button" class="btn btn-ghost">Practice</button>
+              </div>
               <p id="score-multiplier" class="status score-multiplier" hidden></p>
               <p id="song-status" class="status"></p>
             </div>
@@ -165,6 +193,7 @@
             <h2 id="leaderboard-title" class="panel-title">Leaderboard</h2>
             <ol id="leaderboard-list" class="leaderboard"></ol>
             <p id="leaderboard-empty" class="muted empty"></p>
+            <button id="profile-button" class="btn btn-ghost btn-sm btn-block">Your profile</button>
             <button id="game-center" class="btn btn-ghost btn-sm btn-block app-only" hidden>Achievements and world ranks</button>
           </section>
         </div>
@@ -182,6 +211,8 @@
           <span class="hud-label">Score</span>
           <span id="hud-score" class="hud-score">0</span>
           <span class="hud-combo-line"><span id="hud-combo" class="hud-combo">0</span> <span class="hud-label">combo</span></span>
+          <div id="hud-energy" class="hud-energy"><span class="hud-label">Energy</span><span class="hud-energy-bar"><span id="hud-energy-fill"></span></span></div>
+          <span id="hud-mode" class="hud-label" hidden></span>
         </div>
         <div class="hud-right">
           <div class="hud-multi" aria-label="Multiplier"><span class="hud-x">×</span><span id="hud-multiplier">0</span></div>
@@ -194,6 +225,8 @@
         <div id="joystick-knob" class="joystick-knob"></div>
       </div>
     </section>
+
+    <p id="hud-tip" class="hud-tip" hidden aria-live="polite"></p>
 
     <p id="countdown" class="countdown" hidden aria-live="assertive"></p>
 
@@ -231,6 +264,51 @@
     <div id="popups" aria-hidden="true"></div>
   </div>
 
+  <dialog id="welcome" class="card" aria-labelledby="welcome-title">
+    <h2 id="welcome-title" class="card-title">New here?</h2>
+    <p>Learn to play in 45 seconds. You can find the tutorial later in Settings, under Misc.</p>
+    <div class="button-row">
+      <button class="btn btn-ghost" data-close>Skip</button>
+      <button id="welcome-play" class="btn btn-primary">Play tutorial</button>
+    </div>
+  </dialog>
+
+  <dialog id="practice" class="card" aria-labelledby="practice-title">
+    <h2 id="practice-title" class="card-title">Practice</h2>
+    <p id="practice-song" class="results-song"></p>
+    <label class="setting">
+      <span class="setting-row"><span>Start at</span><output id="practice-from-value" for="practice-from"></output></span>
+      <input type="range" id="practice-from" min="0" max="0" value="0">
+    </label>
+    <label class="setting">
+      <span class="setting-row"><span>Speed</span><output id="practice-speed-value" for="practice-speed"></output></span>
+      <input type="range" id="practice-speed" min="50" max="150" step="10" value="100">
+    </label>
+    <p class="muted">You can't fail, and no score is saved.</p>
+    <div class="button-row">
+      <button class="btn btn-ghost" data-close>Cancel</button>
+      <button id="practice-start" class="btn btn-primary">Start practice</button>
+    </div>
+  </dialog>
+
+  <dialog id="calibrate" class="card" aria-labelledby="calibrate-title">
+    <h2 id="calibrate-title" class="card-title">Song timing</h2>
+    <p id="calibrate-status" role="status"></p>
+    <div class="button-row">
+      <button class="btn btn-ghost" data-close>Close</button>
+      <button id="calibrate-start" class="btn btn-primary">Slice</button>
+    </div>
+  </dialog>
+
+  <dialog id="profile" class="card card-wide" aria-labelledby="profile-title">
+    <h2 id="profile-title" class="card-title"></h2>
+    <div id="profile-stats" class="results-stats profile-stats"></div>
+    <h3 class="panel-subtitle">Achievements</h3>
+    <ul id="profile-achievements" class="achievements"></ul>
+    <p id="profile-note" class="muted"></p>
+    <div class="button-row"><button class="btn btn-ghost" data-close>Close</button></div>
+  </dialog>
+
   <p id="fps" aria-hidden="true" hidden></p>
   <input type="file" id="file-selector" accept=".zip" hidden>
   <input type="file" id="beatsage-file" accept=".mp3,.aiff,.aac,.m4a,.ogg,.wav,.flac,audio/*" hidden>
@@ -254,6 +332,8 @@
   <script src="scripts/environments.js"></script>
   <script src="scripts/lights.js"></script>
   <script src="scripts/UI.js"></script>
+  <script src="scripts/progress.js"></script>
+  <script src="scripts/training.js"></script>
   <script src="scripts/touch.js"></script>
   <script src="scripts/beatsaver.js"></script>
   <script src="scripts/beatsage.js"></script>

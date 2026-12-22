@@ -315,3 +315,30 @@ test('the open menu picks up new songs and keeps the selected one', async () => 
   await refreshSongs();
   assert.equal(globals.songs.length, 2, 'never during a song');
 });
+
+test('calibration measures how late the slices land, and refuses uneven ones', () => {
+  const { beatDelay } = load('training.js', {}, 'beatDelay');
+  const slices = (delay, jitter = 0) => Array.from({ length: 20 }, (_, i) => i * 60 / 90 + 0.001 + delay + (i % 2 ? jitter : -jitter));
+  const near = (a, b) => assert.ok(a != null && Math.abs(a - b) < 1e-6, a + ' vs ' + b);
+  near(beatDelay(slices(0.2, 0.02)), 0.201);
+  near(beatDelay(slices(-0.05)), -0.049);
+  near(beatDelay(slices(0.45)), 0.451); // Bluetooth-sized
+  assert.equal(beatDelay(slices(0.2, 0.12)), null);
+  assert.equal(beatDelay(slices(0.1).slice(0, 9)), null, 'too few after settling in');
+});
+
+test('songs sort by length and tempo with unknown ones last, and filter by difficulty or not cleared', () => {
+  const byTitle = (a, b) => a.name.localeCompare(b.name);
+  const { SONG_SORTS, matchesFilter, profileStats } = load('progress.js', { byTitle, gradeFor: (a) => (a >= 0.95 ? 'S' : 'A') }, 'SONG_SORTS, matchesFilter, profileStats');
+  const list = [{ name: 'c', meta: { length: 200, difficulties: ['Hard'] } }, { name: 'a', meta: null }, { name: 'b', meta: { length: 100, difficulties: ['Standard Expert'] } }];
+  const order = (sort) => [...list].sort(SONG_SORTS[sort]).map((s) => s.name).join('');
+  assert.equal(order('title'), 'abc');
+  assert.equal(order('shortest'), 'bca');
+  assert.equal(order('longest'), 'cba');
+  assert.equal(order('fastest'), 'abc', 'no tempo known: A to Z');
+  assert.deepEqual(list.map((s) => matchesFilter(s, 'Expert')), [false, false, true]);
+  assert.ok(matchesFilter(list[1], 'unplayed'));
+  const stats = profileStats({ a: { Hard: { score: 10, hit: 4, notes: 4 }, Easy: { score: 5, hit: 3, notes: 4 } }, b: { Easy: { score: 1, hit: 0, notes: 0 } } });
+  assert.deepEqual([stats.songs, stats.score, stats.fullCombos, stats.sGrades], [2, 16, 1, 1]);
+  assert.equal(stats.achievements.map((a) => a[2]).join(), 'true,true,true,false');
+});

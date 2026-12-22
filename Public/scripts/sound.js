@@ -88,6 +88,43 @@ class Track {
   }
 }
 
+// The clip that plays when a song is picked in the menu: the part its Info.dat names, faded in and out.
+let preview = null; // { source, gain }
+let previewRun = 0; // goes up whenever a preview is called off
+
+function stopPreview() {
+  previewRun++;
+  if (!preview) return;
+  const { source, gain } = preview;
+  preview = null;
+  const now = audioCtx.currentTime;
+  gain.gain.cancelScheduledValues(now);
+  gain.gain.setTargetAtTime(0, now, 0.05);
+  source.stop(now + 0.3);
+}
+
+async function playPreview() {
+  stopPreview();
+  const run = previewRun;
+  const wanted = () => run == previewRun && strt && options.song_Preview.value && canvasState == MENU && !document.hidden && !document.querySelector('dialog[open]');
+  await new Promise((resolve) => setTimeout(resolve, 350)); // don't download songs the player is only passing by
+  if (!wanted() || (practice && practice.builtIn)) return;
+  const buffer = await songBuffer(selected_Song).catch(() => null); // Play reports a song that can't be read
+  if (!buffer || !wanted()) return;
+  const start = songInfo.previewStart < buffer.duration ? Math.max(0, songInfo.previewStart) : 0;
+  const length = Math.min(songInfo.previewLength > 0 ? songInfo.previewLength : 10, 20, buffer.duration - start);
+  const source = audioCtx.createBufferSource(), gain = audioCtx.createGain();
+  const volume = options.song_Volume.value / 100, now = audioCtx.currentTime;
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.linearRampToValueAtTime(volume, now + 0.4);
+  gain.gain.setValueAtTime(volume, now + Math.max(0.4, length - 1));
+  gain.gain.linearRampToValueAtTime(0, now + Math.max(0.5, length));
+  source.buffer = buffer;
+  source.connect(gain).connect(audioCtx.destination);
+  source.start(now, start, length);
+  preview = { source, gain };
+}
+
 let sliceBuffer = null;
 
 function playSlice() {

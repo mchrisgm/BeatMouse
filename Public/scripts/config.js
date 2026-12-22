@@ -18,10 +18,15 @@ const CONFIG = {
   noteAhead: 3600,          // how far down the track notes appear
   unitsPerMetre: 100,       // turns a map's note speed (NJS, metres a second) into world units
 
+  // Energy (0 to 100): the song is failed when it runs out
+  energyStart: 50,
+  energyPerCut: 3,          // gained by a cut that scores
+  energyPerMiss: 6,         // lost by a missed note, a bomb or a wall
+
   // Gameplay modifiers (Settings > Gameplay)
   scoreMultipliers: {       // what each one multiplies the score by; active ones multiply together
     dots: 0.7, slow: 0.7, bigHitbox: 0.8, noBombs: 0.9, noWalls: 0.95,
-    vanish: 1.1, ghost: 1.15, fast: 1.15, strict: 1.15, late: 1.1, oneLife: 1.1, mirror: 1,
+    vanish: 1.1, ghost: 1.15, fast: 1.15, strict: 1.15, late: 1.1, oneLife: 1.1, mirror: 1, noFail: 0.7,
   },
   slowSpeed: 0.85,          // song speed for Slower song
   fastSpeed: 1.2,           // song speed for Faster song

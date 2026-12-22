@@ -57,14 +57,18 @@ function initUi() {
     });
   }
   for (const [id, key] of [['bluetooth-mode', 'bluetooth'], ['light-show', 'light_Show'], ['score-popups', 'score_Popups'],
-    ['cut-effects', 'cut_Effects'], ['vibration', 'vibration'], ['show-fps', 'show_Fps']]) {
+    ['cut-effects', 'cut_Effects'], ['song-preview', 'song_Preview'], ['vibration', 'vibration'], ['show-fps', 'show_Fps']]) {
     $(id).checked = options[key].value;
     $(id).addEventListener('change', (e) => {
       options[key].value = e.target.checked;
       saveOptions();
     });
   }
+  $('song-preview').addEventListener('change', (e) => { if (!e.target.checked) stopPreview(); });
   initModifiers();
+  initSongSort();
+  initTraining();
+  $('profile-button').addEventListener('click', openProfile);
 
   const stageSelect = $('stage-select');
   for (const s of STAGES) stageSelect.add(new Option(s.name, s.id));
@@ -79,6 +83,7 @@ function initUi() {
     unlockAudio();
     strt = true;
     if (!isTouch()) $('song-search').focus(); // on a phone it would pop up the keyboard
+    welcomeNewPlayer();
   });
   // BeatSaver is searched over the network, so it waits for a pause in typing.
   let searchTimer = null;
@@ -96,11 +101,12 @@ function initUi() {
   $('custom-song').addEventListener('click', () => $('file-selector').click());
   $('play-button').addEventListener('click', () => { unlockAudio(); enterGameScreen(); startMap(); });
 
-  $('pause-continue').addEventListener('click', () => { unlockAudio(); paused = false; });
-  $('pause-restart').addEventListener('click', () => { unlockAudio(); leaveSong(); startMap(); });
+  // The song goes on after the same 3, 2, 1 as at the start.
+  $('pause-continue').addEventListener('click', () => { unlockAudio(); paused = sp = false; intro = true; intro_time = 0; });
+  $('pause-restart').addEventListener('click', () => { unlockAudio(); leaveSong(); startMap(practice); });
   $('pause-menu').addEventListener('click', () => { leaveSong(); returnMenu(); });
   $('results-ok').addEventListener('click', returnMenu);
-  $('results-restart').addEventListener('click', () => { unlockAudio(); startMap(); });
+  $('results-restart').addEventListener('click', () => { unlockAudio(); startMap(practice); });
 
   // Phones show one menu panel at a time behind tabs; wide screens show all three and hide the tabs.
   for (const tab of document.querySelectorAll('.tabs [role=tab]')) {
@@ -133,6 +139,7 @@ const MODIFIER_LABELS = {
   dots: ['Dot notes only', 'Cut in any direction.'],
   slow: ['Slower song', 'Song and notes at 85% speed.'],
   bigHitbox: ['Bigger hitboxes', 'Notes are easier to reach.'],
+  noFail: ['No fail', 'Play to the end even without energy.'],
   noBombs: ['No bombs', ''],
   noWalls: ['No walls', ''],
   vanish: ['Disappearing arrows', 'Arrows fade before the note arrives.'],
@@ -140,7 +147,7 @@ const MODIFIER_LABELS = {
   fast: ['Faster song', 'Song and notes at 120% speed.'],
   strict: ['Strict cuts', 'Smaller hitbox and tighter angle.'],
   late: ['Late notes', 'Notes appear much closer to you.'],
-  oneLife: ['One life', 'The first missed note ends the song.'],
+  oneLife: ['One life', 'The first missed note fails the song.'],
   mirror: ['Mirror', 'Flips the map left to right.'],
 };
 
@@ -181,6 +188,9 @@ function leaveSong() {
 
 function returnMenu() {
   canvasState = MENU;
+  const picked = practice && practice.picked;
+  practice = null;
+  if (picked) restorePicked(picked);
 }
 
 function renderAccount() {
@@ -318,10 +328,12 @@ function renderSongViews() {
 const HEART_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.4C1.5 7.8 3.6 4.5 7 4.5c2 0 3.6 1.1 5 3 1.4-1.9 3-3 5-3 3.4 0 5.5 3.3 4.3 6.6-1.8 4.8-9.3 9.4-9.3 9.4z"/></svg>';
 
 function filteredSongs() {
-  const inView = songsInView();
+  const inView = songsInView().filter((s) => options.song_View == 'daily' || matchesFilter(s, options.song_Filter));
+  const sort = SONG_SORTS[options.song_Sort];
   const query = $('song-search').value.trim();
-  if (!query) return inView.slice().sort(byTitle);
-  return new Fuse(inView, { keys: ['name', 'meta.title', 'meta.artist'] }).search(query).map((r) => r.item);
+  if (!query) return inView.slice().sort(sort);
+  const found = new Fuse(inView, { keys: ['name', 'meta.title', 'meta.artist'] }).search(query).map((r) => r.item);
+  return sort == byTitle ? found : found.sort(sort); // A to Z keeps the best matches first
 }
 
 // One row of the song list: a Dropbox song or a BeatSaver map, with its heart.
@@ -331,7 +343,10 @@ function songRow(song) {
   li.className = 'song-row';
   const button = textEl('button', 'song-pick', songTitle(song));
   if (song.converted) button.append(convertedBadge());
-  if (song.meta && song.meta.artist) button.append(textEl('span', 'muted', song.meta.artist));
+  const detail = [song.meta && song.meta.artist, fromBeatsaver && options.song_View == 'beatsaver' ? '' : sortDetail(song)].filter(Boolean).join(' · ');
+  if (detail) button.append(textEl('span', 'muted', detail));
+  const best = songBest(song.name);
+  if (best) button.append(bestBadge(best));
   if (fromBeatsaver) button.append(textEl('span', 'muted mapper', (song.mapper ? 'Mapped by ' + song.mapper + ' on' : 'On') + ' BeatSaver'));
   const picked = fromBeatsaver ? customSong && beatsaver.selected && beatsaver.selected.id == song.id : !customSong && selected_Song == song;
   button.setAttribute('aria-pressed', String(Boolean(picked)));
@@ -361,6 +376,7 @@ function songRow(song) {
 }
 
 function renderSongList() {
+  $('song-tools').hidden = ['beatsaver', 'beatsage', 'daily'].includes(options.song_View);
   if (options.song_View == 'beatsaver') return renderBeatsaverList();
   if (options.song_View == 'beatsage') return renderBeatsageList();
   const likedView = options.song_View == 'liked';
@@ -379,7 +395,7 @@ function renderSongList() {
     list.append(li);
   }
   if (list.children.length == 0) {
-    list.append(textEl('li', 'muted', $('song-search').value.trim() ? 'No songs match'
+    list.append(textEl('li', 'muted', $('song-search').value.trim() || options.song_Filter != 'all' ? 'No songs match'
       : likedView ? 'No liked songs yet. Tap the heart next to a song to add it here.'
       : !songs.length ? 'No songs yet'
       : 'No songs here yet'));
@@ -442,6 +458,8 @@ function renderBeatsageList() {
     row.className = 'song-row';
     const button = textEl('button', 'song-pick', song.title);
     button.append(textEl('span', 'muted', song.artist));
+    const best = songBest('beatsage:' + song.id);
+    if (best) button.append(bestBadge(best));
     button.setAttribute('aria-pressed', String(customSong && beatsage.selected == song.id));
     button.addEventListener('click', async () => {
       if (loading || downloadingSong) return;
@@ -508,11 +526,20 @@ function renderDifficulties() {
     const button = document.createElement('button');
     button.textContent = diff.label;
     if (diff.converted) button.append(convertedBadge());
+    const run = runSong();
+    const best = run && (bests[run.song] || {})[diff.id];
+    if (best) {
+      const grade = textEl('span', 'best-grade', runGrade(best));
+      grade.dataset.grade = runGrade(best);
+      button.append(grade);
+    }
     button.setAttribute('aria-pressed', String(diff.id == selected_difficulty));
     button.addEventListener('click', () => selectDifficulty(diff.id));
     box.append(button);
   }
   const stats = [['BPM', Math.round(songInfo.bpm)]];
+  const listed = customSong ? beatsaver.selected : selected_Song;
+  if (listed && listed.meta && listed.meta.length) stats.push(['Length', formatTime(listed.meta.length)]);
   if (mapData) stats.push(['Notes', mapData.notes.length], ['Obstacles', mapData.obstacles.length]);
   $('song-stats').replaceChildren(...stats.map(([label, value]) => {
     const row = document.createElement('span');
@@ -532,8 +559,10 @@ function syncUi() {
   setIfChanged('screen', canvasState, (state) => {
     $('menu').hidden = state != MENU;
     $('hud').hidden = state != GAME;
+    if (state != GAME) $('hud-tip').hidden = true;
     $('results').hidden = state != ENDSCREEN;
     if (state == ENDSCREEN) renderResults();
+    if (state == GAME) startHud();
     if (state == MENU) refreshLeaderboard(true);
   });
 
@@ -547,7 +576,7 @@ function syncUi() {
 
     const status = loading ? 'Loading ' + loadingPercent() + '%' : downloadingSong ? 'Downloading song…' : songError;
     setIfChanged('songStatus', status, (text) => { $('song-status').textContent = text; });
-    setIfChanged('canPlay', Boolean(loaded && beatmap && !downloadingSong && !loading), (can) => { $('play-button').disabled = !can; });
+    setIfChanged('canPlay', Boolean(loaded && beatmap && !downloadingSong && !loading), (can) => { $('play-button').disabled = $('practice-button').disabled = !can; });
     setIfChanged('playLabel', selected_difficulty || !loaded ? 'Play' : 'Pick a difficulty', (label) => { $('play-button').textContent = label; });
     refreshLeaderboard(false);
   }
@@ -561,7 +590,14 @@ function syncUi() {
   });
   setIfChanged('paused', inGame && !intro && (paused || !sp), (show) => { $('pause').hidden = !show; });
 
+  setIfChanged('saveStatus', saveStatus, (text) => { $('results-best').textContent = text; });
+
   if (inGame) {
+    setIfChanged('energy', energy, (v) => {
+      $('hud-energy-fill').style.transform = `scaleX(${v / 100})`;
+      $('hud-energy').classList.toggle('low', v <= 25);
+    });
+    if (practice && practice.builtIn) setIfChanged('tip', builtInTip(songTime()), (text) => { $('hud-tip').textContent = text; });
     setIfChanged('combo', combo, (v) => { $('hud-combo').textContent = v; });
     setIfChanged('score', score, (v) => { $('hud-score').textContent = formatScore(v); });
     setIfChanged('multi', comboMulti, (v) => {
@@ -581,7 +617,16 @@ function loadingPercent() {
   return maxFilesLoaded ? Math.floor(filesLoaded * 100 / maxFilesLoaded) : 0;
 }
 
+// Set once per run: energy only shows when it can run out, and practice runs say so.
+function startHud() {
+  $('hud-energy').hidden = Boolean(practice) || runModifiers.includes('noFail') || runModifiers.includes('oneLife');
+  $('hud-mode').hidden = !practice || Boolean(practice.builtIn);
+  if (practice) $('hud-mode').textContent = `Practice ${Math.round(practice.speed * 100)}%`;
+  $('hud-tip').hidden = !practice || !practice.builtIn;
+}
+
 function renderResults() {
+  $('results-title').textContent = practice ? (practice.builtIn ? "You're ready to play" : 'Practice done') : runFailed ? 'Level failed' : 'Level cleared';
   $('results-song').textContent = songInfo.title;
   $('results-artist').textContent = songInfo.artist;
   $('results-difficulty').textContent = selectedDifficultyLabel();
@@ -589,10 +634,8 @@ function renderResults() {
   $('results-score').textContent = formatScore(score);
   const accuracy = noteCount ? hit / noteCount : 0;
   $('results-accuracy').textContent = Math.round(accuracy * 100) + '%';
-  $('results-grade').textContent = gradeFor(accuracy);
-  $('results-grade').dataset.grade = gradeFor(accuracy);
-  $('results-best').textContent = '';
-  $('results-share').hidden = !canShare();
+  $('results-grade').textContent = $('results-grade').dataset.grade = runFailed ? 'F' : gradeFor(accuracy);
+  $('results-share').hidden = !canShare() || Boolean(practice) || runFailed;
 }
 
 const gradeFor = (accuracy) => accuracy >= 0.95 ? 'S' : accuracy >= 0.85 ? 'A' : accuracy >= 0.7 ? 'B' : accuracy >= 0.5 ? 'C' : 'D';
@@ -600,8 +643,12 @@ const gradeFor = (accuracy) => accuracy >= 0.95 ? 'S' : accuracy >= 0.85 ? 'A' :
 function renderLeaderboard() {
   const list = $('leaderboard-list');
   list.replaceChildren();
-  for (const e of leaderboardEntries.slice(0, 10)) {
+  const rows = leaderboardEntries.slice(0, 10).map((e, i) => ({ ...e, rank: i + 1 }));
+  if (leaderboardMe && leaderboardMe.rank > rows.length) rows.push({ ...leaderboardMe, name: userInfo.name });
+  for (const e of rows) {
     const li = document.createElement('li');
+    li.style.counterReset = 'rank ' + (e.rank - 1); // the row then counts itself in
+    if (leaderboardMe && leaderboardMe.rank == e.rank) li.className = 'me';
     const name = document.createElement('span');
     name.className = 'lb-name';
     name.textContent = e.name;
@@ -611,7 +658,7 @@ function renderLeaderboard() {
     li.append(name, points);
     list.append(li);
   }
-  const empty = customSong ? (beatsaver.selected ? 'No leaderboard for BeatSaver maps' : beatsage.selected ? 'No leaderboard for Beat Sage maps' : 'No leaderboard for songs from your computer')
+  const empty = customSong && !beatsaver.selected ? (beatsage.selected ? 'No leaderboard for Beat Sage maps' : 'No leaderboard for songs from your device')
     : leaderboardEntries.length == 0 ? 'No scores yet for ' + (selected_difficulty ? selectedDifficultyLabel() : 'this song') : '';
   $('leaderboard-empty').textContent = empty;
   $('leaderboard-empty').hidden = !empty;
@@ -619,29 +666,32 @@ function renderLeaderboard() {
 
 // Fetches the top scores when the selected song or difficulty changes.
 function refreshLeaderboard(force) {
-  const key = customSong || !selected_Song || !selected_difficulty ? null : selected_Song.name + '/' + selected_difficulty;
+  const ranked = rankedSong();
+  const key = !ranked || !selected_difficulty ? null : ranked.song + '/' + selected_difficulty;
   if (key == leaderboardKey && !force) return;
   leaderboardKey = key;
   leaderboardEntries = [];
+  leaderboardMe = null;
   renderLeaderboard();
   if (!key) return;
-  const query = 'song=' + encodeURIComponent(selected_Song.name) + '&difficulty=' + encodeURIComponent(selected_difficulty);
+  const query = 'song=' + encodeURIComponent(ranked.song) + '&difficulty=' + encodeURIComponent(selected_difficulty);
   apiFetch('/api/scores?' + query)
     .then((res) => res.ok ? res.json() : { scores: [] })
     .then((data) => {
       if (leaderboardKey != key) return;
       leaderboardEntries = data.scores;
+      leaderboardMe = data.me || null;
       renderLeaderboard();
     })
     .catch((e) => console.error(e));
 }
 
 // The server signs when a run starts, so a score can't be posted for a song nobody played.
-function requestRunTicket(song, difficulty, modifiers) {
+function requestRunTicket(run) {
   return apiFetch('/api/runs', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ song, difficulty, modifiers }),
+    body: JSON.stringify(run),
   })
     .then((res) => res.ok ? res.json() : null)
     .then((data) => data && data.ticket)
@@ -650,23 +700,40 @@ function requestRunTicket(song, difficulty, modifiers) {
 
 // Sends the run log, not the score: the server replays it against the map and works the score out itself.
 async function submitScore() {
-  if (!loggedIn || customSong || scoreSubmitted || !selected_Song || !runTicket) return;
+  const run = runSong();
+  if (scoreSubmitted || !run) return;
   scoreSubmitted = true;
-  // Notes the song ended on before they passed the beat line count as missed, as the server expects every note.
-  for (const b of beats) if (b.type != 3 && !b.hit && !b.missed) logRun(b.time, RUN_MISS);
-  const ticket = await runTicket;
-  if (!ticket) return console.error('Could not save score: the run was not registered');
-  apiFetch('/api/scores', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ticket, events: runEvents }),
-  })
-    .then((res) => res.ok ? res.json() : null)
-    .then((result) => {
-      if (result) $('results-best').textContent = result.improved ? 'New personal best!' : 'Your best: ' + formatScore(result.best);
-      refreshLeaderboard(true);
-    })
-    .catch((e) => console.error('Could not save score', e));
+  const difficulty = selected_difficulty;
+  const result = { score, hit, notes: noteCount };
+  const saved = () => {
+    recordBest(run.song, difficulty, result);
+    renderSongList();
+    renderDifficulties();
+  };
+  if (!loggedIn || !rankedSong()) {
+    saved();
+    saveStatus = !rankedSong() ? 'Saved on this device. This song has no leaderboard.'
+      : loginProviders.length ? 'Saved on this device only. Log in before you play to get on the leaderboard.' : 'Saved on this device.';
+    return;
+  }
+  saveStatus = 'Saving your score…';
+  try {
+    const ticket = await runTicket;
+    if (!ticket) throw new Error('the run was not registered');
+    const res = await apiFetch('/api/scores', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ticket, events: runEvents }),
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.status);
+    const { improved, best } = await res.json();
+    if (scoreSubmitted) saveStatus = improved ? 'New personal best!' : 'Your best: ' + formatScore(best);
+    if (improved) saved();
+    refreshLeaderboard(true);
+  } catch (e) {
+    console.error('Could not save score', e);
+    if (scoreSubmitted) saveStatus = "Your score couldn't be saved.";
+  }
 }
 
 // Floating "+score" and "Miss" labels, reused from a small pool.

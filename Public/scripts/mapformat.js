@@ -28,6 +28,7 @@ function readInfo(dat, { convert = false } = {}) {
       title: song.title || '', subTitle: song.subTitle || '', artist: song.author || '', mapper: [...mappers].join(', '),
       bpm: num(audio.bpm, 120), songFilename: audio.songFilename, coverFilename: dat.coverImageFilename,
       audioDataFilename: audio.audioDataFilename || null,
+      previewStart: num(audio.previewStartTime), previewLength: num(audio.previewDuration),
     };
     for (const d of dat.difficultyBeatmaps || []) {
       raw.push({ characteristic: d.characteristic, difficulty: d.difficulty, file: d.beatmapDataFilename,
@@ -38,6 +39,7 @@ function readInfo(dat, { convert = false } = {}) {
       title: dat._songName || '', subTitle: dat._songSubName || '', artist: dat._songAuthorName || '', mapper: dat._levelAuthorName || '',
       bpm: num(dat._beatsPerMinute, 120), songFilename: dat._songFilename, coverFilename: dat._coverImageFilename,
       audioDataFilename: null,
+      previewStart: num(dat._previewStartTime), previewLength: num(dat._previewDuration),
     };
     for (const set of dat._difficultyBeatmapSets || []) {
       for (const d of set._difficultyBeatmaps || []) {

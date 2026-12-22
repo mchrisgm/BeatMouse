@@ -50,7 +50,7 @@ The **Beat Sage** tile maps a player's own audio file with [Beat Sage](https://b
 
 ## Leaderboards
 
-Logged-in players' best score per song and difficulty is saved in the database, and the top five show on the Leaderboard panel. The browser never reports a score: when a song starts it gets a signed run ticket, and at the end it sends a log of each note's result. The server replays the log against its own copy of the map (every note once, real note times, combo rules) and judges each cut again with its own `config.js` (timing window, hitbox, cut angle, points) and works the score out itself; a run that ends sooner than the song is rejected. Gameplay modifiers (Settings > Gameplay) are signed into the ticket, and the server applies their score multiplier and rules; the numbers are in `config.js`. Admins can list and delete entries with `/api/admin/scores`.
+Logged-in players' best score per song and difficulty is saved in the database, and the top five show on the Leaderboard panel. The browser never reports a score: when a song starts it gets a signed run ticket, and at the end it sends a log of each note's result. The server replays the log against its own copy of the map (every note once, real note times, combo rules) and judges each cut again with its own `config.js` (timing window, hitbox, cut angle, points) and works the score out itself; a run that ends sooner than the song is rejected, and so is one whose energy ran out (a failed song). Runs on BeatSaver maps are checked the same way: the server downloads the map from BeatSaver by its id and version hash. Gameplay modifiers (Settings > Gameplay) are signed into the ticket, and the server applies their score multiplier and rules; the numbers are in `config.js`. Admins can list and delete entries with `/api/admin/scores`.
 
 Logged-in players' settings are saved to their account too, so they follow them to every device (except Bluetooth mode and Song timing, which depend on the device's speakers or headphones). They are stored one row per setting (`settings`: user_id, setting, value), so new settings need no server or schema change.
 
@@ -66,8 +66,9 @@ Liked songs (the heart on each song row, BeatSaver maps included) are saved per 
 | --- | --- |
 | `GET /api/songs` | Song list with file revisions and `Info.dat` metadata |
 | `GET /api/songs/:song/files/:file` | One song file, streamed from Dropbox |
-| `GET /api/scores?song=&difficulty=` | Top 10 scores |
-| `POST /api/runs` | Start a run: `{song, difficulty}` returns a signed ticket (logged in) |
+| `GET /api/scores?song=&difficulty=` | Top 10 scores, and the logged-in player's own rank |
+| `GET /api/me/scores` | The player's best run on every song (logged in) |
+| `POST /api/runs` | Start a run: `{song, difficulty, modifiers, hash}` returns a signed ticket (logged in). BeatSaver maps are `beatsaver:<id>` with their version `hash` |
 | `POST /api/scores` | Save a run: `{ticket, events}`, scored on the server (logged in) |
 | `GET/DELETE /api/admin/scores?song=&difficulty=[&user=]` | List entries with ids / remove one (admin) |
 | `GET /api/me`, `POST /api/logout` | Current user, log out |
@@ -104,7 +105,7 @@ Logins in the app open the system browser and come back through `beatmouse://aut
 Before release:
 - Game Center: in App Store Connect add the Game Center capability, a leaderboard `beatmouse.best_run` and achievements `beatmouse.first_clear`, `beatmouse.full_combo`, `beatmouse.s_grade`, `beatmouse.ten_songs` (ids in `GAME_IDS`, `Public/scripts/native.js`).
 - Play Games: create the same in the Play Console, put the project id in `android/app/src/main/res/values/strings.xml` (`game_services_project_id`) and the generated ids under `android` in `GAME_IDS`.
-- App Store review wants a privacy policy URL and the account deletion in Settings, which is there.
+- App Store review wants a privacy policy URL, which is `<BASE_URL>/privacy.html`, and the account deletion in Settings, which is there.
 
 ## Contributing
 
