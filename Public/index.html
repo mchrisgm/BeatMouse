@@ -82,7 +82,7 @@
                   <button type="button" id="song-timing-up" class="btn btn-ghost btn-sm" aria-label="Song timing plus 50 milliseconds">+</button>
                 </span>
                 <span id="song-timing-hint" class="setting-hint">Notes come before the beat? Press +. After it? Press &minus;.</span>
-                <button type="button" id="calibrate-button" class="btn btn-ghost btn-sm btn-block">Set it by tapping to a beat</button>
+                <button type="button" id="calibrate-button" class="btn btn-ghost btn-sm btn-block">Set it by slicing to a beat</button>
               </div>
               <label class="setting setting-check">
                 <span class="setting-row"><span>Song previews</span><input type="checkbox" id="song-preview"></span>
@@ -293,10 +293,11 @@
 
   <dialog id="calibrate" class="card" aria-labelledby="calibrate-title">
     <h2 id="calibrate-title" class="card-title">Song timing</h2>
-    <p>Use the speakers or headphones you play with.</p>
-    <button id="calibrate-tap" class="calibrate-tap">Tap</button>
-    <p id="calibrate-status" class="muted" role="status"></p>
-    <div class="button-row"><button class="btn btn-ghost" data-close>Close</button></div>
+    <p id="calibrate-status" role="status"></p>
+    <div class="button-row">
+      <button class="btn btn-ghost" data-close>Close</button>
+      <button id="calibrate-start" class="btn btn-primary">Slice</button>
+    </div>
   </dialog>
 
   <dialog id="profile" class="card card-wide" aria-labelledby="profile-title">

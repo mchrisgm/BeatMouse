@@ -287,15 +287,15 @@ test('the open menu picks up new songs and keeps the selected one', async () => 
   assert.equal(globals.songs.length, 2, 'never during a song');
 });
 
-test('calibration measures how late the taps land, and refuses uneven ones', () => {
-  const { tapDelay } = load('training.js', {}, 'tapDelay');
-  const taps = (delay, jitter = 0) => Array.from({ length: 20 }, (_, i) => 5 + i * 0.7 + delay + (i % 2 ? jitter : -jitter));
+test('calibration measures how late the slices land, and refuses uneven ones', () => {
+  const { beatDelay } = load('training.js', {}, 'beatDelay');
+  const slices = (delay, jitter = 0) => Array.from({ length: 20 }, (_, i) => i * 60 / 90 + 0.001 + delay + (i % 2 ? jitter : -jitter));
   const near = (a, b) => assert.ok(a != null && Math.abs(a - b) < 1e-6, a + ' vs ' + b);
-  near(tapDelay(taps(0.2, 0.02), 5), 0.2);
-  near(tapDelay(taps(-0.05), 5), -0.05);
-  near(tapDelay(taps(0.45), 5), 0.45); // Bluetooth-sized
-  assert.equal(tapDelay(taps(0.2, 0.12), 5), null);
-  assert.equal(tapDelay(taps(0.1).slice(0, 9), 5), null, 'too few after settling in');
+  near(beatDelay(slices(0.2, 0.02)), 0.201);
+  near(beatDelay(slices(-0.05)), -0.049);
+  near(beatDelay(slices(0.45)), 0.451); // Bluetooth-sized
+  assert.equal(beatDelay(slices(0.2, 0.12)), null);
+  assert.equal(beatDelay(slices(0.1).slice(0, 9)), null, 'too few after settling in');
 });
 
 test('songs sort by length and tempo with unknown ones last, and filter by difficulty or not cleared', () => {

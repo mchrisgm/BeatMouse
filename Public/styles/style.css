@@ -2001,7 +2001,7 @@ body.touch .mouse-only {
   border: 1px solid currentColor; border-radius: 3px; opacity: 0.85;
 }
 
-/* ---------- best runs, sorting, practice, tutorial, calibration and profile ---------- */
+/* ---------- best runs, sorting, practice, tutorial and profile ---------- */
 
 .song-list .song-pick:has(.best) { padding-right: 96px; }
 
@@ -2076,19 +2076,6 @@ dialog.card { margin: auto; background: rgb(21, 25, 44); color: var(--text); tou
 dialog.card::backdrop { background: rgba(5, 4, 13, 0.7); }
 dialog.card .setting { text-align: left; margin-top: 14px; }
 
-.calibrate-tap {
-  width: 100%;
-  height: 150px;
-  margin: 14px 0 8px;
-  border: 2px solid var(--cyan);
-  border-radius: 14px;
-  background: rgba(46, 208, 255, 0.1);
-  font: normal 2.4rem/1 var(--font-display);
-  text-transform: uppercase;
-  touch-action: manipulation;
-}
-.calibrate-tap:active { background: rgba(46, 208, 255, 0.35); }
-
 .profile-stats { grid-template-columns: repeat(2, 1fr); row-gap: 14px; }
 .achievements { list-style: none; margin: 0 0 10px; padding: 0; text-align: left; }
 .achievements li { display: grid; grid-template-columns: 1fr auto; padding: 8px 10px; opacity: 0.6; }
@@ -2100,7 +2087,6 @@ dialog.card .setting { text-align: left; margin-top: 14px; }
 
 @media (max-height: 500px) {
   .hud-tip { top: calc(var(--safe-t) + 10px); max-width: 46vw; }
-  .calibrate-tap { height: 90px; }
   .profile-stats { grid-template-columns: repeat(4, 1fr); }
 }
 

@@ -20,7 +20,7 @@ const CONFIG = {
 
   // Energy (0 to 100): the song is failed when it runs out
   energyStart: 50,
-  energyPerCut: 2,          // gained by a cut that scores
+  energyPerCut: 3,          // gained by a cut that scores
   energyPerMiss: 6,         // lost by a missed note, a bomb or a wall
 
   // Gameplay modifiers (Settings > Gameplay)

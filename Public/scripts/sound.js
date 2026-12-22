@@ -108,7 +108,7 @@ async function playPreview() {
   const run = previewRun;
   const wanted = () => run == previewRun && strt && options.song_Preview.value && canvasState == MENU && !document.hidden && !document.querySelector('dialog[open]');
   await new Promise((resolve) => setTimeout(resolve, 350)); // don't download songs the player is only passing by
-  if (!wanted() || (practice && practice.tutorial)) return;
+  if (!wanted() || (practice && practice.builtIn)) return;
   const buffer = await songBuffer(selected_Song).catch(() => null); // Play reports a song that can't be read
   if (!buffer || !wanted()) return;
   const start = songInfo.previewStart < buffer.duration ? Math.max(0, songInfo.previewStart) : 0;

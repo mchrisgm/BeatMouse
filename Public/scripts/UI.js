@@ -188,9 +188,9 @@ function leaveSong() {
 
 function returnMenu() {
   canvasState = MENU;
-  const wasTutorial = practice && practice.tutorial;
+  const picked = practice && practice.picked;
   practice = null;
-  if (wasTutorial && selected_Song) loadSong(selected_Song);
+  if (picked) restorePicked(picked);
 }
 
 function renderAccount() {
@@ -559,6 +559,7 @@ function syncUi() {
   setIfChanged('screen', canvasState, (state) => {
     $('menu').hidden = state != MENU;
     $('hud').hidden = state != GAME;
+    if (state != GAME) $('hud-tip').hidden = true;
     $('results').hidden = state != ENDSCREEN;
     if (state == ENDSCREEN) renderResults();
     if (state == GAME) startHud();
@@ -596,7 +597,7 @@ function syncUi() {
       $('hud-energy-fill').style.transform = `scaleX(${v / 100})`;
       $('hud-energy').classList.toggle('low', v <= 25);
     });
-    if (practice && practice.tutorial) setIfChanged('tip', tutorialTip(songTime()), (text) => { $('hud-tip').textContent = text; });
+    if (practice && practice.builtIn) setIfChanged('tip', builtInTip(songTime()), (text) => { $('hud-tip').textContent = text; });
     setIfChanged('combo', combo, (v) => { $('hud-combo').textContent = v; });
     setIfChanged('score', score, (v) => { $('hud-score').textContent = formatScore(v); });
     setIfChanged('multi', comboMulti, (v) => {
@@ -619,13 +620,13 @@ function loadingPercent() {
 // Set once per run: energy only shows when it can run out, and practice runs say so.
 function startHud() {
   $('hud-energy').hidden = Boolean(practice) || runModifiers.includes('noFail') || runModifiers.includes('oneLife');
-  $('hud-mode').hidden = !practice || practice.tutorial;
+  $('hud-mode').hidden = !practice || Boolean(practice.builtIn);
   if (practice) $('hud-mode').textContent = `Practice ${Math.round(practice.speed * 100)}%`;
-  $('hud-tip').hidden = !practice || !practice.tutorial;
+  $('hud-tip').hidden = !practice || !practice.builtIn;
 }
 
 function renderResults() {
-  $('results-title').textContent = practice ? (practice.tutorial ? "You're ready to play" : 'Practice done') : runFailed ? 'Level failed' : 'Level cleared';
+  $('results-title').textContent = practice ? (practice.builtIn ? "You're ready to play" : 'Practice done') : runFailed ? 'Level failed' : 'Level cleared';
   $('results-song').textContent = songInfo.title;
   $('results-artist').textContent = songInfo.artist;
   $('results-difficulty').textContent = selectedDifficultyLabel();

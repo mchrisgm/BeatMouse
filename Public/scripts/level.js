@@ -79,7 +79,8 @@ function stopMusic() {
   // Notes the song ended on before they passed the beat line count as missed, as the server expects every note.
   if (!runFailed) for (const b of beats) if (b.type != 3 && !b.hit && !b.missed) logRun(b.time, RUN_MISS);
   if (practice) {
-    if (!practice.tutorial) saveStatus = "Practice runs aren't saved.";
+    if (practice.builtIn == 'calibration') finishCalibration();
+    if (practice && !practice.builtIn) saveStatus = "Practice runs aren't saved.";
     return;
   }
   if (runFailed) {
@@ -151,6 +152,8 @@ function displayMap() {
     for (const block of shown) block.display(pass);
   }
 
+  if (practice && practice.builtIn == 'calibration') drawCalibration();
+
   for (const obstacle of obstacles) {
     obstacle.move(t);
     if (!obstacle.isVisible()) continue;
@@ -170,7 +173,7 @@ async function startMap(practiceRun = null) {
   if (downloadingSong) return;
   stopPreview();
   practice = practiceRun;
-  runModifiers = practice ? options.modifiers.value.filter((m) => !practice.tutorial && !PRACTICE_IGNORES.includes(m)) : [...options.modifiers.value];
+  runModifiers = practice ? options.modifiers.value.filter((m) => !practice.builtIn && !PRACTICE_IGNORES.includes(m)) : [...options.modifiers.value];
   runConfig = modifiedConfig(runModifiers, CONFIG);
   const ranked = rankedSong();
   runTicket = practice || !loggedIn || !ranked ? null : requestRunTicket({ ...ranked, difficulty: selected_difficulty, modifiers: runModifiers });
