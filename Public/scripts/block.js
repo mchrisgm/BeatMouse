@@ -107,31 +107,34 @@ class Block {
     pop();
   }
 
+  // The hitbox in screen pixels: the cube grown by scale, measured at the note's depth. x, y is its middle.
+  screenBox(scale) {
+    const half = (this.size / 2) * scale;
+    const middle = screenPosition(this.pos);
+    const edge = screenPosition(createVector(this.pos.x + half, this.pos.y + half, this.pos.z));
+    const x = middle.x + width / 2, y = middle.y + height / 2;
+    const w = Math.abs(edge.x - middle.x), h = Math.abs(edge.y - middle.y);
+    return { x, y, left: x - w, right: x + w, top: y - h, bottom: y + h };
+  }
+
   collision() {
     if (!sp || paused) { return; }
     if (!this.hit && !this.missed) {
       if (this.pos.z > BEAT_Z - HIT_EARLY && this.pos.z < BEAT_Z + HIT_LATE) {
 
-        let v = screenPosition(this.pos);
-        v.x = v.x + width / 2;
-        v.y = v.y + height / 2;
-
-        // The hitbox is the cube grown by hitboxScale, measured on screen at the note's depth.
-        const half = (this.size / 2) * (this.type == 3 ? CONFIG.bombHitboxScale : runConfig.hitboxScale);
-        let edge = screenPosition(createVector(this.pos.x + half, this.pos.y + half, this.pos.z));
-        edge.x = edge.x + width / 2;
-        edge.y = edge.y + height / 2;
+        const { x: vx, y: vy, left, right, top, bottom } = this.screenBox(this.type == 3 ? CONFIG.bombHitboxScale : runConfig.hitboxScale);
+        const v = { x: vx, y: vy };
 
         // Movement per frame shrinks as the frame rate rises, so scale it to a 60 fps frame, and to a
         // 1080 px tall screen, so the same swing scores the same on a phone and a monitor.
         let h = createVector(100 * (blade.x - blade.px), 100 * (blade.y - blade.py)).mult((1000 / 60 / Math.max(deltaTime, 1)) * (1080 / height));
 
-        let projectionSizeX = Math.abs(edge.x - v.x);
-        let projectionSizeY = Math.abs(edge.y - v.y);
+        let projectionSizeX = right - v.x;
+        let projectionSizeY = bottom - v.y;
 
         // A fast swipe can jump over the box between two frames, so test the whole segment.
         let swipe = swipePointInBox(blade.px, blade.py, blade.x, blade.y,
-          v.x - projectionSizeX, v.x + projectionSizeX, v.y - projectionSizeY, v.y + projectionSizeY);
+          left, right, top, bottom);
         let mx = swipe.x, my = swipe.y;
 
         if (mx > v.x - projectionSizeX && mx < v.x + projectionSizeX && my > v.y - projectionSizeY && my < v.y + projectionSizeY) {

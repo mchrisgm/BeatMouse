@@ -58,7 +58,8 @@ function beatsaverMap(doc) {
     id: doc.id,
     hash: version.hash,
     zipUrl: version.downloadURL,
-    meta: { title: meta.songName || doc.name || '', artist: meta.songAuthorName || '' },
+    meta: { title: meta.songName || doc.name || '', artist: meta.songAuthorName || '', bpm: meta.bpm, length: meta.duration,
+      difficulties: (version.diffs || []).filter((d) => d.characteristic == (native ? 'OneSaber' : 'Standard')).map((d) => d.difficulty) },
     mapper: meta.levelAuthorName || (doc.uploader && doc.uploader.name) || '',
     converted: !native,
   };

@@ -611,9 +611,81 @@ test('modifiers are signed into the ticket and change the score and the judging'
   assert.equal(await submit(['fast'], run, 205), 368);
   assert.match(await submit([], run, 205), /faster/);
   assert.match(await submit(['slow'], run, 250), /faster/);
-  // One life: over at the first miss, so it may end early but nothing can be cut afterwards.
-  assert.equal(await submit(['oneLife'], [cut(0, 100, 5600), [0.48, -1], [240, -1]], 5), 110);
-  assert.match(await submit(['oneLife'], [[0, -1], cut(0.48, 110, 6400), [240, -1]]), /after the run ended/);
+  // One life: a miss fails the song, and failed songs are not ranked.
+  assert.match(await submit(['oneLife'], [cut(0, 100, 5600), [0.48, -1], [240, -1]]), /failed/);
+  assert.equal(await submit(['oneLife'], [cut(0, 100, 5600), [0.3, -2], cut(0.48, 110, 6400), cut(240, 110, 6400)]), Math.floor((100 + 110 + 220) * 1.1));
+});
+
+test('a run whose energy ran out is rejected, unless No fail is on', () => {
+  const notes = Array.from({ length: 12 }, (_, i) => ({ t: i, link: false, heading: DOWN }));
+  const misses = (n) => notes.map((note, i) => (i < n ? [note.t, -1] : cut(note.t, 100, 5600)));
+  assert.equal(replay(notes, misses(8)).hit, 4); // 50 - 8 * 6 = 2 energy left
+  assert.match(replay(notes, misses(9)).error, /failed/);
+  assert.match(replay(notes, [...misses(8).slice(0, 8), [7.5, -2], ...misses(8).slice(8)]).error, /failed/, 'bombs and walls drain it too');
+  assert.equal(replay(notes, misses(9), undefined, ['noFail']).hit, 3);
+});
+
+test('players get their own rank and their best runs', async () => {
+  for (let i = 0; i < 12; i++) await scores.submit({ song: 'Album/Lone', difficulty: 'Expert', user: { id: `p${i}`, name: `P${i}` }, score: 1000 - i, hit: 1, notes: 2 });
+  const board = async (cookie) => (await fetch(`${base}/api/scores?song=Album%2FLone&difficulty=Expert`, { headers: cookie ? { cookie } : {} })).json();
+  assert.equal((await board()).me, null);
+  assert.equal((await board(cookieFor('nobody'))).me, null);
+  const mine = await board(cookieFor('p11'));
+  assert.equal(mine.scores.length, 10);
+  assert.deepEqual(mine.me, { rank: 12, score: 989 });
+  assert.equal((await fetch(`${base}/api/me/scores`)).status, 401);
+  const res = await fetch(`${base}/api/me/scores`, { headers: { cookie: cookieFor('p11') } });
+  assert.deepEqual(await res.json(), { scores: [{ song: 'Album/Lone', difficulty: 'Expert', score: 989, hit: 1, notes: 2 }] });
+});
+
+test('BeatSaver runs are checked against the map BeatSaver has', async () => {
+  const JSZip = require('../Public/scripts/jszip.js');
+  const hash = 'a'.repeat(40);
+  const zip = new JSZip();
+  zip.file('info.dat', '\uFEFF' + JSON.stringify({ ...info, _difficultyBeatmapSets: [info._difficultyBeatmapSets[1]] })); // two-saber only, so it is converted
+  zip.file('Easy.dat', EXPERT);
+  const body = await zip.generateAsync({ type: 'nodebuffer' });
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    if (url === 'https://api.beatsaver.com/maps/id/1a2b') return Response.json({ versions: [{ state: 'Published', hash: hash.toUpperCase() }] });
+    if (url === `https://cdn.beatsaver.com/${hash}.zip`) return new Response(body);
+    return new Response('', { status: 404 });
+  };
+  const runs = createRuns({ catalog: null, dbx: null, secret: SECRET, log: quiet, fetchImpl });
+  const me = { id: '5' };
+  assert.equal(await runs.start(me, 'beatsaver:1a2b', 'Standard Easy', [], 'b'.repeat(40)), null, 'an old or made-up version');
+  assert.equal(await runs.start(me, 'beatsaver:1a2b', 'Standard Easy', []), null);
+  assert.equal(await runs.start(me, 'beatsaver:9', 'Standard Easy', [], hash), null);
+  assert.equal(await runs.start(me, 'beatsaver:1a2b', 'Expert', [], hash), null, 'no such difficulty');
+  assert.ok(await runs.start(me, 'beatsaver:1a2b', 'Standard Easy', [], hash));
+  assert.equal(calls.filter((u) => u.endsWith('.zip')).length, 1, 'the map is downloaded once');
+
+  const ticket = jwt.sign({ song: 'beatsaver:1a2b', difficulty: 'Standard Easy', modifiers: [], hash, iat: Math.floor(Date.now() / 1000) - 300 }, SECRET, { subject: '5', audience: 'run' });
+  const run = await runs.check(me, ticket, [cut(0, 100, 5600), [0.48, -1], [240, -1]]);
+  assert.deepEqual(run, { song: 'beatsaver:1a2b', difficulty: 'Standard Easy', score: 100, hit: 1, notes: 3 });
+});
+
+test('song lengths come from the first and last bytes of the audio', async () => {
+  const head = Buffer.alloc(64);
+  head.write('OggS', 0, 'latin1');
+  head.write('\x01vorbis', 28, 'latin1');
+  head.writeUInt32LE(44100, 40);
+  const tail = Buffer.alloc(40);
+  tail.write('OggS', 10, 'latin1');
+  tail.writeBigInt64LE(BigInt(44100 * 185), 16);
+  const ranges = [];
+  const fetchImpl = async (url, { headers }) => {
+    ranges.push(headers.Range);
+    return new Response(headers.Range.startsWith('bytes=-') ? tail : head, { status: 206 });
+  };
+  const catalog = createCatalog({ dbx, log: quiet, fetchImpl });
+  await catalog.refresh();
+  const length = () => catalog.list().find((s) => s.name === 'Lone_Digger').meta.length;
+  for (let i = 0; i < 50 && !length(); i++) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(length(), 185);
+  await catalog.refresh();
+  assert.equal(ranges.length, 2, 'known lengths are not looked up again');
 });
 
 test('mirroring swaps left and right headings only', () => {

@@ -33,6 +33,22 @@ function createScores(opts) {
     return { improved: true, best: score };
   }
 
+  async function rank(song, difficulty, userId) {
+    const board = (await store.read())[key(song, difficulty)] || [];
+    const i = board.findIndex((e) => e.id === userId);
+    return i < 0 ? null : { rank: i + 1, score: board[i].score };
+  }
+
+  async function ofUser(userId) {
+    const out = [];
+    for (const [name, board] of Object.entries(await store.read())) {
+      const e = board.find((entry) => entry.id === userId);
+      const cut = name.lastIndexOf('/');
+      if (e) out.push({ song: name.slice(0, cut), difficulty: name.slice(cut + 1), score: e.score, hit: e.hit, notes: e.notes });
+    }
+    return out;
+  }
+
   // Admin clean-up: drops one player's entry from a board.
   async function remove(song, difficulty, userId) {
     const boards = await store.read();
@@ -54,7 +70,7 @@ function createScores(opts) {
     store.changed();
   }
 
-  return { top, topWithIds, submit, remove, removeUser, flush: store.flush };
+  return { top, topWithIds, rank, ofUser, submit, remove, removeUser, flush: store.flush };
 }
 
 module.exports = { createScores };

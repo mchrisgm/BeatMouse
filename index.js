@@ -30,7 +30,7 @@ const apple = env.APPLE_SERVICES_ID ? { servicesId: env.APPLE_SERVICES_ID } : nu
 const loginConfigured = env.JWTPASS && (oauth || ((google || apple) && baseUrl));
 if (!loginConfigured) log.warn('No login is configured (JWTPASS plus Discord, Google or Apple), login and leaderboards are off');
 
-const catalog = createCatalog({ dbx, root: songsRoot, log });
+const catalog = createCatalog({ dbx, root: songsRoot, log, fetchImpl: fetch });
 // Scores, likes, accounts and settings live in Postgres when DATABASE_URL is set. On its first boot
 // the database copies in the old _beatmouse/*.json files from Dropbox, which stay as a backup.
 const savedDir = `${songsRoot}/_beatmouse`;

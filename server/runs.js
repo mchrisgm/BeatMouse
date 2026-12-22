@@ -3,8 +3,9 @@
 // against its own copy of the map and works the score out itself.
 const jwt = require('jsonwebtoken');
 const { readInfo, readBeatmap, mapTimer, scoringNotes } = require('../Public/scripts/mapformat.js');
-const { judgeCut, noteHeading, scoreMultiplier, songSpeed, modifiedConfig, modifiedHeading } = require('../Public/scripts/scoring.js');
+const { judgeCut, noteHeading, scoreMultiplier, songSpeed, modifiedConfig, modifiedHeading, nextEnergy } = require('../Public/scripts/scoring.js');
 const { CONFIG } = require('../Public/scripts/config.js');
+const { createBeatsaver, isBeatsaverSong } = require('./beatsaver');
 
 const MAX_COMBO_MULTIPLIER = 8;
 const MISS = -1, BREAK = -2;
@@ -15,7 +16,11 @@ const TICKET_TTL = '3h';
 // Leeway for audio start-up and latency, so a run can't finish sooner than its last note minus this.
 const START_SLACK_SECONDS = 3;
 
-function createRuns({ catalog, dbx, secret, log }) {
+// What a run is checked against: each scoring note's time, kind and direction.
+const toNotes = (mapData, seconds) => scoringNotes(mapData, seconds).map((n) => ({ t: n.t, link: n.link, heading: n.link ? null : noteHeading(n.d, n.a) }));
+
+function createRuns({ catalog, dbx, secret, log, fetchImpl }) {
+  const beatsaver = createBeatsaver({ fetchImpl, toNotes });
   const charts = new Map(); // "song/difficulty" -> { revs, notes }
 
   async function download(song, file) {
@@ -39,7 +44,7 @@ function createRuns({ catalog, dbx, secret, log }) {
     if (!diff) return null;
     const mapData = readBeatmap(await download(songName, diff.file));
     const audioData = info.audioDataFilename ? await download(songName, info.audioDataFilename).catch(() => null) : null;
-    const notes = scoringNotes(mapData, mapTimer(info.bpm, mapData.bpmEvents, audioData)).map((n) => ({ t: n.t, link: n.link, heading: n.link ? null : noteHeading(n.d, n.a) }));
+    const notes = toNotes(mapData, mapTimer(info.bpm, mapData.bpmEvents, audioData));
     const files = [infoName, diff.file, info.audioDataFilename].filter(Boolean);
     const result = { files, revs: revsOf(files), notes };
     if (charts.size > 200) charts.clear();
@@ -47,9 +52,14 @@ function createRuns({ catalog, dbx, secret, log }) {
     return result;
   }
 
-  async function start(user, songName, difficulty, modifiers) {
-    if (!(await chart(songName, difficulty))) return null;
-    return jwt.sign({ song: songName, difficulty, modifiers }, secret, { subject: user.id, expiresIn: TICKET_TTL, audience: 'run' });
+  const notesOf = async (song, difficulty, hash) => (isBeatsaverSong(song) ? beatsaver.notes(hash, difficulty) : ((await chart(song, difficulty)) || {}).notes);
+
+  // hash names the zip of a BeatSaver map; our own songs have none.
+  async function start(user, songName, difficulty, modifiers, hash) {
+    const iat = Math.floor(Date.now() / 1000); // the song is already playing while a BeatSaver map is fetched below
+    if (isBeatsaverSong(songName) && !(await beatsaver.isCurrent(songName, hash))) return null;
+    if (!(await notesOf(songName, difficulty, hash))) return null;
+    return jwt.sign({ song: songName, difficulty, modifiers, hash, iat }, secret, { subject: user.id, expiresIn: TICKET_TTL, audience: 'run' });
   }
 
   // Returns { error } or { song, difficulty, score, hit, notes }.
@@ -61,16 +71,14 @@ function createRuns({ catalog, dbx, secret, log }) {
       return { error: 'Run ticket is missing or expired' };
     }
     if (run.sub !== user.id) return { error: 'Run ticket belongs to someone else' };
-    const map = await chart(run.song, run.difficulty);
-    if (!map) return { error: 'Unknown song' };
+    const chartNotes = await notesOf(run.song, run.difficulty, run.hash);
+    if (!chartNotes) return { error: 'Unknown song' };
     const modifiers = run.modifiers || [];
-    const notes = map.notes.map((n) => ({ ...n, heading: modifiedHeading(n.heading, modifiers) }));
-    const oneLife = modifiers.includes('oneLife');
-    const result = replay(notes, events, modifiedConfig(modifiers, CONFIG), oneLife);
+    const notes = chartNotes.map((n) => ({ ...n, heading: modifiedHeading(n.heading, modifiers) }));
+    const result = replay(notes, events, modifiedConfig(modifiers, CONFIG), modifiers);
     if (result.error) return result;
     result.score = Math.floor(result.score * scoreMultiplier(modifiers, CONFIG));
-    const firstMiss = oneLife && events.find((e) => e[1] === MISS); // where a One life run ended
-    const end = firstMiss ? firstMiss[0] : notes.length ? notes[notes.length - 1].t : 0;
+    const end = notes.length ? notes[notes.length - 1].t : 0;
     if (Date.now() / 1000 - run.iat < end / songSpeed(modifiers, CONFIG) - START_SLACK_SECONDS) {
       log.warn('score rejected: run finished too fast', { userId: user.id, song: run.song });
       return { error: 'Run finished faster than the song' };
@@ -84,15 +92,18 @@ function createRuns({ catalog, dbx, secret, log }) {
 // Replays a run log. Every note must show up exactly once, as a cut or a miss ([time, -1]); [time, -2] is
 // a combo break from a bomb or a wall. A cut [time, points, cutTime, u, v, heading, speed] is judged again
 // with the server's CONFIG (timing window, hitbox, cut angle, points), so a run played with edited
-// settings fails. With oneLife nothing can be cut after the first miss. Returns { error } or { score, hit, notes }.
-function replay(notes, events, config = CONFIG, oneLife = false) {
+// settings fails. A run whose energy runs out failed the song, so it isn't ranked. Returns { error } or { score, hit, notes }.
+function replay(notes, events, config = CONFIG, modifiers = []) {
   if (!Array.isArray(events) || events.length > notes.length * 2 + 1000) return { error: 'Bad run log' };
   const used = new Uint8Array(notes.length);
-  let score = 0, hit = 0, combo = 0, latest = -Infinity, seen = 0, missed = false;
+  let score = 0, hit = 0, combo = 0, latest = -Infinity, seen = 0, energy = config.energyStart;
   for (const e of events) {
     if (!Array.isArray(e) || !e.every(Number.isFinite) || !Number.isInteger(e[1])) return { error: 'Bad run log' };
     const [t, points] = e;
-    if (points === BREAK && e.length === 2) { combo = 0; continue; }
+    const isBreak = points === BREAK && e.length === 2;
+    if (isBreak || points >= MISS) energy = nextEnergy(energy, points, modifiers, config);
+    if (energy <= 0) return { error: 'The song was failed' };
+    if (isBreak) { combo = 0; continue; }
     const isMiss = points === MISS && e.length === 2;
     if (!isMiss && (points < 0 || e.length !== 7)) return { error: 'Bad run log' };
     const i = closestUnused(notes, used, t);
@@ -101,8 +112,7 @@ function replay(notes, events, config = CONFIG, oneLife = false) {
     latest = Math.max(latest, t);
     used[i] = 1;
     seen++;
-    if (isMiss) { combo = 0; missed = true; continue; }
-    if (oneLife && missed) return { error: 'A note was cut after the run ended' };
+    if (isMiss) { combo = 0; continue; }
     const [, , cutTime, u, v, heading, speed] = e;
     const judged = judgeCut(notes[i], { t: cutTime, u, v, heading, speed }, config);
     if (judged === null) return { error: 'A cut in the run log is outside the hitbox, timing window or cut angle' };

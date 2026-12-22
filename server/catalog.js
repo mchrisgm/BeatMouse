@@ -1,4 +1,5 @@
 const { readInfo } = require('../Public/scripts/mapformat.js');
+const { fetchOggSeconds } = require('./ogglength');
 
 const isInfo = (file) => file.toLowerCase() === 'info.dat';
 const hasInfo = (song) => [...song.files.keys()].some(isInfo);
@@ -7,13 +8,15 @@ const TEMP_LINK_TTL_MS = 3 * 60 * 60 * 1000; // Dropbox temporary links last 4 h
 
 // Songs are the folders directly under `root` in Dropbox, or one level down inside an album
 // folder (named "Album/Song"). Folders starting with "_" hold app data.
-function createCatalog({ dbx, root = '', log, minSyncGapMs = 1000 }) {
+// Pass fetchImpl to have each song's length looked up in the background.
+function createCatalog({ dbx, root = '', log, minSyncGapMs = 1000, fetchImpl = null }) {
   let songs = new Map();
   let lastRefresh = null;
   let stale = false; // files changed since `songs` was built
   let entries = new Map(); // every file under root, by lowercase path
   let cursor = null; // where Dropbox's list of changes continues from
   const tempLinks = new Map();
+  const lengths = new Map(); // audio file revision -> seconds, or null when it can't be read
 
   // Brings `entries` up to date, reading only what changed since last time. True if anything did.
   async function readChanges() {
@@ -118,6 +121,29 @@ function createCatalog({ dbx, root = '', log, minSyncGapMs = 1000 }) {
     tempLinks.clear(); // links can point at old revisions of re-uploaded files
     lastRefresh = new Date();
     log.info('song catalog refreshed', { songs: songs.size });
+    fillLengths();
+  }
+
+  const audioOf = (song) => (song.meta && song.files.get(song.meta.audio)) || null;
+
+  // Looks up the lengths not known yet, a few at a time, without holding up the song list.
+  // shortcut: kept in memory, so every server start asks Dropbox again; store them in the database if that gets slow.
+  let filling = false;
+  async function fillLengths() {
+    if (!fetchImpl || filling) return;
+    filling = true;
+    const next = () => [...songs.values()].map(audioOf).filter((a) => a && !lengths.has(a.rev)).slice(0, 4);
+    for (let batch = next(); batch.length; batch = next()) {
+      await Promise.all(batch.map(async (audio) => {
+        try {
+          lengths.set(audio.rev, await fetchOggSeconds(await tempLink(audio.path), fetchImpl));
+        } catch (err) {
+          lengths.set(audio.rev, null);
+          log.warn('could not read a song length', { path: audio.path, error: err.message });
+        }
+      }));
+    }
+    filling = false;
   }
 
   // Catches up with Dropbox. Callers share one check, and at most one starts per `minSyncGapMs`.
@@ -179,7 +205,7 @@ function createCatalog({ dbx, root = '', log, minSyncGapMs = 1000 }) {
       album: s.album,
       filenames: [...s.files.keys()],
       revs: Object.fromEntries([...s.files].map(([f, v]) => [f, v.rev])),
-      meta: s.meta,
+      meta: s.meta && { ...s.meta, length: (audioOf(s) && lengths.get(audioOf(s).rev)) || undefined },
     }));
   }
 

@@ -299,6 +299,7 @@ function drawMesh(mesh, rgb, o = {}) {
 const sceneFx = { flash: 0, flashColor: [255, 255, 255], beat: 0 };
 
 function currentBeat() {
+  if (practice && practice.builtIn == 'calibration') return 0.5; // no visual beat: the player must go by ear
   if (canvasState == GAME && bpm) {
     const t = intro ? intro_time - 3 : songTime();
     return t * bpm / 60;
