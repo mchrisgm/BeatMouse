@@ -79,12 +79,12 @@ async function playEndlessSong() {
 // Called when a song's notes are ready: carries on from where the last song left the player.
 function resumeEndless() {
   betweenSongs = false;
-  if (endless.totals) ({ rawScore, score, combo, hit, judged, energy } = endless.totals);
+  if (endless.totals) ({ rawScore, rawMax, score, combo, hit, judged, energy } = endless.totals);
 }
 
 function nextEndlessSong() {
   endless.cleared++;
-  endless.totals = { rawScore, score, combo, hit, judged, energy };
+  endless.totals = { rawScore, rawMax, score, combo, hit, judged, energy };
   return playEndlessSong();
 }
 

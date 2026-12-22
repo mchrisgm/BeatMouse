@@ -13,11 +13,12 @@ function noteHeading(cutDirection, angle) {
 }
 
 // A cut as the run log carries it: song time t, where the blade crossed the note (u, v, in half cube sizes
-// from its centre, screen axes), the swing heading in radians and the swing speed.
+// from its centre, screen axes), the swing heading in radians, and how far the swing reached before and after
+// the note's middle, in cube sizes.
 // Rounded so the game scores exactly the numbers the server will see.
 const round = (v, step) => Math.round(v / step) * step;
-function roundCut({ t, u, v, heading, speed }) {
-  return { t: round(t, 1e-4), u: round(u, 1e-4), v: round(v, 1e-4), heading: round(heading, 1e-4), speed: round(speed, 0.1) };
+function roundCut({ t, u, v, heading, before, after }) {
+  return { t: round(t, 1e-4), u: round(u, 1e-4), v: round(v, 1e-4), heading: round(heading, 1e-4), before: round(before, 1e-3), after: round(after, 1e-3) };
 }
 
 // Points for a cut on note { t, heading, link }, or null when the cut doesn't count under these settings.
@@ -30,18 +31,22 @@ function judgeCut(note, cut, config) {
     const off = Math.abs((((cut.heading - note.heading) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI);
     if (off > config.cutAngleDegrees * Math.PI / 180 + CUT_EPSILON) return null;
   }
-  if (note.link) return 20; // links score a flat amount, as in the original game
-  const swing = Math.min(100, Math.max(0, (cut.speed / config.fullSwingSpeed) * 100));
-  return Math.floor(Math.min(130, swing + accuracyPoints(note.heading, cut.u / box, cut.v / box)));
+  if (note.link) return config.linkPoints; // links score a flat amount, as in the original game
+  const share = (reached, needed) => Math.min(1, Math.max(0, reached / needed));
+  return Math.round(config.preSwingPoints * share(cut.before, config.preSwingLength))
+    + Math.round(config.followPoints * share(cut.after, config.followLength))
+    + Math.round(config.centerPoints * centered(cut.heading, cut.u / box, cut.v / box));
 }
 
-// Up to 30 for cutting through the middle: how far the cut point sits from the line through the note's
-// centre along its arrow, in hitbox half sizes. Dots get none, as before.
-function accuracyPoints(heading, x, y) {
-  if (heading == null) return 0;
-  const offLine = Math.abs(-Math.sin(heading) * x + Math.cos(heading) * y);
-  return 30 * Math.max(0, 1 - offLine);
-}
+// 1 for a cut through the note's middle, down to 0 at the hitbox's edge: how far the line of the cut passes
+// from the centre, in hitbox half sizes.
+const centered = (heading, x, y) => Math.max(0, 1 - Math.abs(-Math.sin(heading) * x + Math.cos(heading) * y));
+
+const MAX_COMBO_MULTIPLIER = 8;
+
+// What the nth note of a run is worth when it and every note before it are cut perfectly.
+const perfectPoints = (link, n, config) =>
+  (link ? config.linkPoints : config.preSwingPoints + config.followPoints + config.centerPoints) * Math.min(n, MAX_COMBO_MULTIPLIER);
 
 // ---- gameplay modifiers: a list of CONFIG.scoreMultipliers names ----
 
@@ -76,7 +81,7 @@ function modifiedConfig(modifiers, config) {
 function nextEnergy(energy, points, modifiers, config) {
   if (modifiers.includes('noFail')) return energy;
   if (modifiers.includes('oneLife')) return points == -1 ? 0 : energy;
-  const change = points > 0 ? config.energyPerCut : points < 0 ? -config.energyPerMiss : 0;
+  const change = points >= 0 ? config.energyPerCut : -config.energyPerMiss;
   return Math.max(0, Math.min(100, energy + change));
 }
 
@@ -85,4 +90,4 @@ function modifiedHeading(heading, modifiers) {
   return modifiers.includes('mirror') ? Math.PI - heading : heading;
 }
 
-if (typeof module != 'undefined') module.exports = { judgeCut, roundCut, noteHeading, validModifiers, scoreMultiplier, songSpeed, modifiedConfig, modifiedHeading, nextEnergy };
+if (typeof module != 'undefined') module.exports = { MAX_COMBO_MULTIPLIER, judgeCut, perfectPoints, roundCut, noteHeading, validModifiers, scoreMultiplier, songSpeed, modifiedConfig, modifiedHeading, nextEnergy };

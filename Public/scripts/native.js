@@ -97,7 +97,7 @@ const GAME_IDS = {
   android: { leaderboard: 'REPLACE_ME', first_clear: 'REPLACE_ME', full_combo: 'REPLACE_ME', s_grade: 'REPLACE_ME', ten_songs: 'REPLACE_ME' },
 }[PLATFORM];
 
-function reportRun({ score, hit, notes }) {
+function reportRun({ score, hit, notes, grade }) {
   if (!Native) return;
   const ids = GAME_IDS;
   const cleared = Number(localStorage.getItem('songsCleared') || 0) + 1;
@@ -105,7 +105,7 @@ function reportRun({ score, hit, notes }) {
   Native.GameServices.submitScore({ leaderboardId: ids.leaderboard, score }).catch(() => {});
   const earned = ['first_clear'];
   if (notes > 0 && hit == notes) earned.push('full_combo');
-  if (notes > 0 && hit / notes >= 0.95) earned.push('s_grade');
+  if (grade.startsWith('S')) earned.push('s_grade');
   if (cleared >= 10) earned.push('ten_songs');
   for (const a of earned) Native.GameServices.unlockAchievement({ achievementId: ids[a] }).catch(() => {});
 }

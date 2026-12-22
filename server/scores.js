@@ -19,12 +19,12 @@ function createScores(opts) {
   }
 
   // Keeps each player's best run per song and difficulty.
-  async function submit({ song, difficulty, user, score, hit, notes }) {
+  async function submit({ song, difficulty, user, score, max = null, hit, notes }) {
     const boards = await store.read();
     const board = (boards[key(song, difficulty)] ||= []);
     const existing = board.find((e) => e.id === user.id);
     if (existing && existing.score >= score) return { improved: false, best: existing.score };
-    const entry = { id: user.id, name: user.name, score, hit, notes, at: new Date().toISOString() };
+    const entry = { id: user.id, name: user.name, score, max, hit, notes, at: new Date().toISOString() };
     if (existing) board.splice(board.indexOf(existing), 1);
     board.push(entry);
     board.sort((a, b) => b.score - a.score);
@@ -58,7 +58,7 @@ function createScores(opts) {
     for (const [name, board] of Object.entries(await store.read())) {
       const e = board.find((entry) => entry.id === userId);
       const cut = name.lastIndexOf('/');
-      if (e) out.push({ song: name.slice(0, cut), difficulty: name.slice(cut + 1), score: e.score, hit: e.hit, notes: e.notes });
+      if (e) out.push({ song: name.slice(0, cut), difficulty: name.slice(cut + 1), score: e.score, max: e.max ?? null, hit: e.hit, notes: e.notes });
     }
     return out;
   }

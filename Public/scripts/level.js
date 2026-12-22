@@ -60,7 +60,8 @@ function generateNotes() {
 function resetStats() {
   combo = 0;
   hit = judged = 0;
-  score = rawScore = 0;
+  score = rawScore = rawMax = 0;
+  swings = [];
   intro = true;
   intro_time = 0;
   comboMulti = 0;
@@ -73,10 +74,11 @@ function resetStats() {
 
 // The song ended, or the player ran out of energy (runFailed).
 function stopMusic() {
+  updateSwings(true);
   song_audio.stop();
   sp = false;
   // Notes the song ended on before they passed the beat line count as missed, as the server expects every note.
-  if (!runFailed) for (const b of beats) if (b.type != 3 && !b.hit && !b.missed) logRun(b.time, RUN_MISS);
+  if (!runFailed) for (const b of beats) if (b.type != 3 && !b.hit && !b.missed) logRun(b.time, RUN_MISS, b);
   if (!endless || runFailed) canvasState = ENDSCREEN;
   if (practice) {
     if (practice.builtIn == 'calibration') finishCalibration();
@@ -88,7 +90,7 @@ function stopMusic() {
     saveStatus = "Failed songs aren't saved. No fail in Settings > Gameplay lets you play to the end.";
     return;
   }
-  reportRun({ score, hit, notes: noteCount });
+  reportRun({ score, hit, notes: noteCount, grade: gradeFor(runAccuracy()) });
   submitScore();
 }
 
@@ -104,21 +106,48 @@ function songTime() {
 }
 
 // The run log the server replays to check a score, one entry per note in the order they happened:
-// [note time, points, cut time, u, v, swing heading, swing speed] for a cut (see roundCut in scoring.js),
+// [note time, points, cut time, u, v, swing heading, swing before, swing after] for a cut (see roundCut in scoring.js),
 // [note time, -1] for a miss, and [song time, -2] for a combo break from a bomb or a wall.
 const RUN_MISS = -1, RUN_BREAK = -2;
-function logRun(time, points, cut) {
+function logRun(time, points, block) {
   const entry = [Math.round(time * 1e4) / 1e4, points];
-  if (cut) entry.push(cut.t, cut.u, cut.v, cut.heading, cut.speed);
+  if (block && block.cut) entry.push(block.cut.t, block.cut.u, block.cut.v, block.cut.heading, block.cut.before, block.cut.after);
   runEvents.push(entry);
-  if (points != RUN_BREAK) judged++;
-  if (practice) return;
+  if (points != RUN_BREAK) rawMax += perfectPoints(block.link, ++judged, CONFIG);
+  if (practice) return entry;
   energy = nextEnergy(energy, points, runModifiers, CONFIG);
   if (energy <= 0) runFailed = true;
+  return entry;
+}
+
+const withMultiplier = (points) => Math.floor(points * scoreMultiplier(runModifiers, CONFIG));
+
+function addPoints(points) {
+  rawScore += points;
+  score = withMultiplier(rawScore);
+}
+
+// A cut counts at once for its first part; the follow-through is added to its points as the blade carries on,
+// until it has gone far enough, turns back, lifts off or runs out of time. finish ends them all now.
+function updateSwings(finish = false) {
+  swings = swings.filter((s) => {
+    const { block, entry, multiplier } = s;
+    const reached = s.path == blade.path ? alongCut(block.swing, blade) : -Infinity;
+    s.furthest = Math.max(s.furthest, reached); // starts below 0 when the cut was seen before the note's middle
+    if (reached > block.cut.after) {
+      block.cut = roundCut({ ...block.cut, after: Math.min(reached, CONFIG.followLength) });
+      const points = judgeCut(block.note, block.cut, runConfig);
+      addPoints((points - block.score) * multiplier);
+      block.score = entry[1] = points;
+      entry[7] = block.cut.after;
+      if (block.popup) block.popup.textContent = points;
+    }
+    return !finish && !paused && performance.now() < s.ends && block.cut.after < CONFIG.followLength && reached >= s.furthest - SWING_WOBBLE;
+  });
 }
 
 function displayMap() {
-  comboMulti = Math.min(combo, 8);
+  comboMulti = Math.min(combo, MAX_COMBO_MULTIPLIER);
   const t = songTime();
 
   // Notes are sorted by time, so everything before firstActive is done and the loop
@@ -136,18 +165,20 @@ function displayMap() {
     if (block.hit && !block.missed) spawnCut(block);
     if (block.missed) {
       combo = 0;
-      logRun(block.type == 3 ? songTime() : block.time, block.type == 3 ? RUN_BREAK : RUN_MISS);
+      logRun(block.type == 3 ? songTime() : block.time, block.type == 3 ? RUN_BREAK : RUN_MISS, block);
       if (runFailed) return stopMusic();
       continue;
     }
-    if (block.hit && block.type != 3) logRun(block.time, block.score, block.cut);
-    if (block.score > 0) {
+    if (block.hit && block.type != 3) {
+      const entry = logRun(block.time, block.score, block);
       combo += 1;
       hit += 1;
-      rawScore += block.score * Math.min(combo, 8);
-      score = Math.floor(rawScore * scoreMultiplier(runModifiers, CONFIG));
+      const multiplier = Math.min(combo, MAX_COMBO_MULTIPLIER);
+      addPoints(block.score * multiplier);
+      if (!block.link) swings.push({ block, entry, multiplier, path: blade.path, furthest: -Infinity, ends: performance.now() + CONFIG.followSeconds * 1000 });
     }
   }
+  updateSwings();
 
   // Layer by layer (cubes, glows, outlines, arrows), so each layer of every note is one draw call.
   for (let pass = 0; pass < 4; pass++) {
