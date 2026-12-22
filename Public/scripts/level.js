@@ -224,6 +224,11 @@ async function startMap(practiceRun = null) {
   setEnvironmentSettings();
   generateNotes();
   if (endless) resumeEndless();
+  tutorial = null;
+  if (practice && practice.builtIn == 'tutorial') {
+    startTutorial();
+    intro_time = 3; // no countdown: the first lesson's card waits for the player
+  }
   clearEffects();
   resetCamera();
   canvasState = GAME;

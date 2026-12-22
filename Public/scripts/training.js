@@ -45,6 +45,8 @@ function initTraining() {
 
   $('tutorial-button').addEventListener('click', playTutorial);
   $('welcome-play').addEventListener('click', playTutorial);
+  $('lesson-next').addEventListener('click', () => { unlockAudio(); tutorial.hold = null; });
+  $('lesson-leave').addEventListener('click', () => { leaveSong(); returnMenu(); });
   $('calibrate-button').addEventListener('click', () => {
     stopPreview();
     showCalibration('Slice', 'Use the speakers or headphones you play with. A song plays and one block stays in front of you. Slice it once on every beat you hear.');
@@ -56,16 +58,24 @@ function initTraining() {
 // ---- tutorial ----
 
 const TUTORIAL_BPM = 100;
-const TUTORIAL_BEATS = 76;
-// [beat it appears on, text for a mouse, text for a finger when it differs]
-const TUTORIAL_TIPS = [
-  [0, 'Swing the mouse through each block, the way its arrow points', 'Swipe through each block, the way its arrow points'],
-  [17, 'Arrows change. Follow each one'],
-  [33, 'Dots can be cut from any side'],
-  [45, "Don't touch the spiky bombs"],
-  [55, 'Keep the cursor out of walls', 'Keep your finger out of walls'],
-  [65, 'Cuts in a row build your combo. Misses drain your energy'],
+const TUTORIAL_BEATS = 58;
+// A card the song waits on before each part: the beat it comes on, its title and its text (touch is true on phones).
+const TUTORIAL_LESSONS = [
+  [-Infinity, 'Slice the blocks', () => 'Blocks fly towards you. Slice each one the way its arrow points. The game waits before every block and shows you how, so take your time.'],
+  [11, 'Follow the arrows', () => 'Arrows can point up, down, left or right. Always slice the way the arrow points.'],
+  [23, 'Dots', () => 'A block with a dot has no arrow. Slice it in any direction.'],
+  [32, 'Bombs', (touch) => `Never touch a spiky bomb. Keep ${touch ? 'your finger' : 'the mouse'} away from it.`],
+  [40, 'Walls', (touch) => `You can't slice a wall. Step out of its way with ${touch ? 'the joystick' : `the ${keyName(options.keys.left)} and ${keyName(options.keys.right)} keys`}.`],
+  [46, 'Your energy', () => 'Slicing blocks gives you energy. Missed blocks, bombs and walls take it away. The song ends if you run out. Now slice the last blocks!'],
 ];
+// How many seconds before its beat the song waits for a block, bomb or wall. A block can already be cut then
+// (hitEarlySeconds); a bomb or wall can't be hit yet, so the player can move away safely.
+const WAIT_BEFORE = { note: 0.1, bomb: 0.25, wall: 0.3 };
+const BOMB_LOOK_SECONDS = 1; // the bomb's hint stays up at least this long, for a blade that is already clear of it
+const STEPPED_ASIDE = 42; // how far right the player has to be to clear the tutorial's wall; they can reach 50
+
+// The tutorial being played: { steps still to come, hold: the step the song is waiting on, or null }.
+let tutorial = null;
 
 function tutorialMap() {
   const note = (b, x, y, d) => ({ _time: b, _lineIndex: x, _lineLayer: y, _type: 1, _cutDirection: d });
@@ -74,16 +84,100 @@ function tutorialMap() {
   return {
     _version: '2.0.0',
     _notes: [
-      note(8, 1, 0, DOWN), note(10, 2, 0, DOWN), note(12, 1, 0, DOWN), note(14, 2, 0, DOWN),
-      note(20, 2, 1, UP), note(22, 2, 0, DOWN), note(24, 1, 1, LEFT), note(26, 2, 1, RIGHT), note(28, 1, 1, UP), note(30, 1, 0, DOWN),
-      note(36, 1, 1, ANY), note(38, 2, 1, ANY), note(40, 1, 0, ANY), note(42, 2, 0, ANY),
-      bomb(48, 1, 1), note(50, 3, 0, DOWN), bomb(52, 2, 1), note(54, 0, 0, DOWN),
-      note(60, 3, 0, DOWN), note(62, 3, 1, UP), note(64, 3, 0, DOWN),
-      note(68, 1, 0, DOWN), note(69, 1, 1, UP), note(70, 2, 0, DOWN), note(71, 2, 1, UP), note(72, 1, 0, DOWN),
+      note(6, 1, 0, DOWN), note(10, 2, 0, DOWN),
+      note(14, 2, 0, UP), note(18, 2, 1, LEFT), note(22, 1, 1, RIGHT),
+      note(27, 1, 1, ANY), note(31, 2, 1, ANY),
+      bomb(35, 1, 1), bomb(39, 2, 1),
+      note(49, 1, 0, DOWN), note(51, 1, 1, UP), note(53, 2, 0, DOWN), note(55, 2, 1, UP),
     ],
-    _obstacles: [{ _time: 59, _lineIndex: 0, _type: 0, _duration: 5, _width: 2 }],
+    _obstacles: [{ _time: 44, _lineIndex: 0, _type: 0, _duration: 1, _width: 3 }],
     _events: [],
   };
+}
+
+function startTutorial() {
+  const steps = TUTORIAL_LESSONS.map(([beat, title, text], i) => ({ kind: 'lesson', at: beat * 60 / TUTORIAL_BPM, number: i + 1, title, text }));
+  for (const block of beats) {
+    const kind = block.type == 3 ? 'bomb' : 'note';
+    steps.push({ kind, at: block.time - WAIT_BEFORE[kind], block });
+  }
+  for (const wall of obstacles) steps.push({ kind: 'wall', at: wall.time - WAIT_BEFORE.wall, past: wall.time + (wall.length + cameraDistance()) / noteSpeed });
+  tutorial = { steps: steps.sort((a, b) => a.at - b.at), hold: null };
+}
+
+// Where to move the blade for a bomb: a circle two lanes to its side, in screen pixels.
+function safeSpot({ pos, lineIndex }) {
+  const at = (x) => { const p = screenPosition(createVector(x, pos.y, pos.z)); return { x: p.x + width / 2, y: p.y + height / 2 }; };
+  const x = laneX(lineIndex < 2 ? lineIndex + 2 : lineIndex - 2);
+  return { ...at(x), radius: at(x + 32).x - at(x).x };
+}
+
+// Whether the player has done what the song is waiting for. A lesson is done when its button is pressed.
+function stepDone({ kind, block, since, past }) {
+  if (kind == 'note') return block.hit || block.missed;
+  if (kind == 'wall') return songTime() > past;
+  if (kind == 'lesson' || performance.now() - since < BOMB_LOOK_SECONDS * 1000) return false;
+  const spot = safeSpot(block);
+  return Math.hypot(blade.x - spot.x, blade.y - spot.y) < spot.radius;
+}
+
+// Whether the song stands still now. At the wall it plays while the player stands aside, and waits again if they step back too soon.
+const tutorialWaits = () => Boolean(tutorial && tutorial.hold && !(tutorial.hold.kind == 'wall' && cam.eyeX >= STEPPED_ASIDE));
+
+// Called every frame of the tutorial, before the song plays on.
+function updateTutorial() {
+  if (tutorial.hold && stepDone(tutorial.hold)) tutorial.hold = null;
+  while (!tutorial.hold && tutorial.steps.length && tutorial.steps[0].at <= songTime()) {
+    const step = tutorial.steps.shift();
+    if (step.kind != 'note' || !stepDone(step)) tutorial.hold = { ...step, since: performance.now() };
+  }
+}
+
+function tutorialTip() {
+  const { kind, block } = tutorial.hold || {}, touch = isTouch();
+  if (kind == 'note') {
+    const way = ['up', 'down', 'left', 'right'][block.cutDirection];
+    return `${touch ? 'Swipe' : 'Move the mouse'} ${way ? way + ' ' : ''}through the block${way ? '' : ', any way you like'}`;
+  }
+  if (kind == 'bomb') return `Move ${touch ? 'your finger' : 'the mouse'} away from the bomb, to the green circle`;
+  if (kind == 'wall') return `${touch ? 'Hold the joystick right' : `Hold ${keyName(options.keys.right)}`} until the wall has passed`;
+  return '';
+}
+
+// Copies what the song is waiting on to the screen: a lesson's card, or the moving hint over the block, bomb or wall.
+function syncTutorial() {
+  const hold = tutorial && canvasState == GAME ? tutorial.hold : null;
+  setIfChanged('tutorialHold', hold, () => {
+    const kind = hold && hold.kind;
+    $('lesson').hidden = kind != 'lesson';
+    if (kind == 'lesson') {
+      $('lesson-step').textContent = `Part ${hold.number} of ${TUTORIAL_LESSONS.length}`;
+      $('lesson-title').textContent = hold.title;
+      $('lesson-text').textContent = hold.text(isTouch());
+      $('lesson-next').focus({ preventScroll: true });
+    }
+    $('guide').hidden = kind != 'note' && kind != 'bomb';
+    $('guide').classList.toggle('to-safety', kind == 'bomb');
+    $('step-hint').hidden = kind != 'wall';
+    $('joystick').classList.toggle('show-right', kind == 'wall');
+  });
+  if (!hold || !hold.block) return;
+  const { x, y, left, right } = hold.block.screenBox(1);
+  let from = { x, y }, length, heading = 0;
+  if (hold.kind == 'bomb') {
+    const spot = safeSpot(hold.block);
+    length = Math.abs(spot.x - x);
+    heading = spot.x > x ? 0 : Math.PI;
+    $('guide').style.setProperty('--spot', spot.radius * 2 + 'px');
+  } else {
+    const cube = right - left;
+    heading = hold.block.heading ?? 0;
+    from = { x: x - Math.cos(heading) * cube * 1.6, y: y - Math.sin(heading) * cube * 1.6 };
+    length = cube * 3.2;
+  }
+  $('guide').style.width = length + 'px';
+  $('guide').style.transform = `translate(${from.x}px, ${from.y}px) rotate(${heading}rad)`;
+  $('guide').style.setProperty('--upright', -heading + 'rad');
 }
 
 // A kick with a sharp click on every beat, a quiet hat between beats and a four-note bass line.
@@ -143,11 +237,9 @@ function restorePicked(picked) {
 const playTutorial = () => playBuiltIn('tutorial', { title: 'Tutorial', bpm: TUTORIAL_BPM, beats: TUTORIAL_BEATS, map: tutorialMap() });
 
 // The line shown above the track during a built-in song.
-function builtInTip(t) {
+function builtInTip() {
   if (practice.builtIn == 'calibration') return 'Slice the block once on every beat you hear';
-  const beat = t * TUTORIAL_BPM / 60;
-  const tip = TUTORIAL_TIPS.filter(([b]) => b <= beat).pop() || TUTORIAL_TIPS[0];
-  return isTouch() && tip[2] || tip[1];
+  return tutorialTip();
 }
 
 // Offers the tutorial once, to players who have not finished a song yet.
