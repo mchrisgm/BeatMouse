@@ -107,6 +107,7 @@ let sp = false;
 let combo = 0;
 let score = 0;
 let rawScore = 0; // before the modifiers' multiplier
+let rawMax = 0; // what rawScore would be if every note so far had been cut perfectly
 // The modifiers this run started with, and CONFIG as they change it.
 let runModifiers = [];
 let runConfig = CONFIG;
@@ -114,6 +115,7 @@ let hit;
 let noteCount;
 let judged = 0; // notes cut or missed so far
 let runEvents = [];
+let swings = []; // cuts whose follow-through is still being measured, see updateSwings
 let runTicket = null; // a promise of the server's signed start-of-run ticket, needed to save a score
 let comboMulti = 0;
 let energy = 0; // 0 to 100, see nextEnergy in scoring.js

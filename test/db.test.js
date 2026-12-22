@@ -27,14 +27,17 @@ after(() => db && db.close());
 
 test('first boot copies the old JSON files in, once', opts, async () => {
   await db.ready();
-  assert.deepEqual(await db.scores.top('Album/Song', 'Expert'), [{ name: 'Ann', score: 900, hit: 9, notes: 10, at: '2026-01-01T00:00:00.000Z' }]);
+  assert.deepEqual(await db.scores.top('Album/Song', 'Expert'), [], 'scores from before the 115-point cuts are cleared');
+  await db.scores.submit({ song: 'Kept', difficulty: 'Easy', user: { id: '1', name: 'Ann' }, score: 5, max: 10, hit: 1, notes: 1 });
   assert.deepEqual(await db.likes.list('1'), ['Album/Song']);
   assert.deepEqual(await db.users.get('1'), { id: '1', name: 'Ann', avatar: null });
   assert.equal(await db.users.isRevoked('9', 50), true);
   // A second server copy starting later does not import again.
   const again = openDatabase({ url, dbx: { filesDownload() { throw new Error('should not read'); } }, dir: '/bm', log: quiet });
   await again.ready();
+  assert.deepEqual((await again.scores.top('Kept', 'Easy')).map((e) => e.score), [5], 'later starts keep new scores');
   await again.close();
+  assert.equal(await db.scores.remove('Kept', 'Easy', '1'), true);
 });
 
 test('racing score saves keep the best, and boards rank by score', opts, async () => {
@@ -42,11 +45,12 @@ test('racing score saves keep the best, and boards rank by score', opts, async (
   const runs = [500, 950, 700, 950, 100].map((score) => db.scores.submit({ song: 'S', difficulty: 'Hard', user, score, hit: 1, notes: 1 }));
   await Promise.all(runs);
   assert.deepEqual(await db.scores.submit({ song: 'S', difficulty: 'Hard', user, score: 10, hit: 1, notes: 1 }), { improved: false, best: 950 });
-  await db.scores.submit({ song: 'S', difficulty: 'Hard', user: { id: '3', name: 'Cy' }, score: 960, hit: 1, notes: 1 });
+  await db.scores.submit({ song: 'S', difficulty: 'Hard', user: { id: '3', name: 'Cy' }, score: 960, max: 990, hit: 1, notes: 1 });
   assert.deepEqual((await db.scores.topWithIds('S', 'Hard')).map((e) => [e.id, e.score]), [['3', 960], ['2', 950]]);
   assert.deepEqual(await db.scores.rank('S', 'Hard', '2'), { rank: 2, score: 950 });
   assert.equal(await db.scores.rank('S', 'Hard', 'nobody'), null);
-  assert.deepEqual(await db.scores.ofUser('2'), [{ song: 'S', difficulty: 'Hard', score: 950, hit: 1, notes: 1 }]);
+  assert.deepEqual(await db.scores.ofUser('2'), [{ song: 'S', difficulty: 'Hard', score: 950, max: null, hit: 1, notes: 1 }]);
+  assert.equal((await db.scores.ofUser('3'))[0].max, 990);
   assert.equal(await db.scores.remove('S', 'Hard', '3'), true);
   assert.equal(await db.scores.remove('S', 'Hard', '3'), false);
 });

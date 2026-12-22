@@ -36,6 +36,7 @@ class Block {
     this.score = 0;
 
     this.heading = modifiedHeading(noteHeading(this.cutDirection, angle), runModifiers);
+    this.note = { t: time, heading: this.heading, link }; // what scoring.js judges a cut against
     // The arrow mesh points up at rotation 0, and rotateZ turns it clockwise on screen.
     this.rotation = this.heading == null ? 0 : this.heading + Math.PI / 2;
   }
@@ -126,10 +127,6 @@ class Block {
         const { x: vx, y: vy, left, right, top, bottom } = this.screenBox(this.type == 3 ? CONFIG.bombHitboxScale : runConfig.hitboxScale);
         const v = { x: vx, y: vy };
 
-        // Movement per frame shrinks as the frame rate rises, so scale it to a 60 fps frame, and to a
-        // 1080 px tall screen, so the same swing scores the same on a phone and a monitor.
-        let h = createVector(100 * (blade.x - blade.px), 100 * (blade.y - blade.py)).mult((1000 / 60 / Math.max(deltaTime, 1)) * (1080 / height));
-
         let projectionSizeX = right - v.x;
         let projectionSizeY = bottom - v.y;
 
@@ -143,14 +140,21 @@ class Block {
             this.hit = true;
             playSlice();
             buzz(true);
-          } else {
+          } else if (this.link || blade.x != blade.px || blade.y != blade.py) { // a resting blade has no direction to cut in
             // Judged by scoring.js, as the server will judge it from the run log.
+            const heading = Math.atan2(blade.y - blade.py, blade.x - blade.px);
+            // One cube size in pixels here. Small notes use the normal size, so they need the same swing.
+            const unit = projectionSizeX * 2 / runConfig.hitboxScale * CONFIG.noteSize / this.size;
+            const swing = { x: v.x, y: v.y, heading, unit };
+            swing.stretch = edgeStretch(swing, CONFIG.followLength, 1); // for the follow-through
             const cut = roundCut({ t: songTime(), u: (mx - v.x) / projectionSizeX * runConfig.hitboxScale,
-              v: (my - v.y) / projectionSizeY * runConfig.hitboxScale, heading: h.heading(), speed: h.mag() });
-            const points = judgeCut({ t: this.time, heading: this.heading, link: this.link }, cut, runConfig);
+              v: (my - v.y) / projectionSizeY * runConfig.hitboxScale, heading,
+              before: swingBefore(swing, blade.path) * edgeStretch(swing, CONFIG.preSwingLength, -1), after: 0 });
+            const points = judgeCut(this.note, cut, runConfig);
             if (points != null) {
               this.hit = true;
               this.cut = cut;
+              this.swing = swing;
               this.score = points;
               playSlice();
               buzz(false);
@@ -160,7 +164,7 @@ class Block {
 
         if (this.type != 3 && this.hit && options.score_Popups.value) {
           const [r, g, b] = this.color.levels;
-          showPopup(this.score, v.x, v.y, `rgb(${r}, ${g}, ${b})`, false);
+          this.popup = showPopup(this.score, v.x, v.y, `rgb(${r}, ${g}, ${b})`, false);
         }
 
       }

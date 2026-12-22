@@ -4,11 +4,10 @@
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { readInfo, readBeatmap, mapTimer, scoringNotes } = require('../Public/scripts/mapformat.js');
-const { judgeCut, noteHeading, scoreMultiplier, songSpeed, modifiedConfig, modifiedHeading, nextEnergy } = require('../Public/scripts/scoring.js');
+const { MAX_COMBO_MULTIPLIER, judgeCut, perfectPoints, noteHeading, scoreMultiplier, songSpeed, modifiedConfig, modifiedHeading, nextEnergy } = require('../Public/scripts/scoring.js');
 const { CONFIG } = require('../Public/scripts/config.js');
 const { createBeatsaver, isBeatsaverSong } = require('./beatsaver');
 
-const MAX_COMBO_MULTIPLIER = 8;
 const MISS = -1, BREAK = -2;
 const SAME_NOTE = 1e-3; // the log rounds times to 0.1 ms
 // Notes are cut up to 0.15 s early and missed 0.25 s late, so the log can run this far out of time order.
@@ -67,7 +66,7 @@ function createRuns({ catalog, dbx, secret, log, fetchImpl }) {
       { subject: user.id, expiresIn: user === GUEST ? GUEST_TICKET_TTL : TICKET_TTL, audience: 'run', jwtid: crypto.randomUUID() });
   }
 
-  // Returns { error } or { song, difficulty, score, hit, notes }, plus guestRun: the ticket's id when a guest played it.
+  // Returns { error } or { song, difficulty, score, max, hit, notes }, plus guestRun: the ticket's id when a guest played it.
   async function check(user, ticket, events) {
     let run;
     try {
@@ -82,7 +81,7 @@ function createRuns({ catalog, dbx, secret, log, fetchImpl }) {
     const notes = chartNotes.map((n) => ({ ...n, heading: modifiedHeading(n.heading, modifiers) }));
     const result = replay(notes, events, modifiedConfig(modifiers, CONFIG), modifiers);
     if (result.error) return result;
-    result.score = Math.floor(result.score * scoreMultiplier(modifiers, CONFIG));
+    for (const k of ['score', 'max']) result[k] = Math.floor(result[k] * scoreMultiplier(modifiers, CONFIG));
     const end = notes.length ? notes[notes.length - 1].t : 0;
     if (Date.now() / 1000 - run.iat < end / songSpeed(modifiers, CONFIG) - START_SLACK_SECONDS) {
       log.warn('score rejected: run finished too fast', { userId: user.id, song: run.song });
@@ -95,13 +94,14 @@ function createRuns({ catalog, dbx, secret, log, fetchImpl }) {
 }
 
 // Replays a run log. Every note must show up exactly once, as a cut or a miss ([time, -1]); [time, -2] is
-// a combo break from a bomb or a wall. A cut [time, points, cutTime, u, v, heading, speed] is judged again
+// a combo break from a bomb or a wall. A cut [time, points, cutTime, u, v, heading, before, after] is judged again
 // with the server's CONFIG (timing window, hitbox, cut angle, points), so a run played with edited
-// settings fails. A run whose energy runs out failed the song, so it isn't ranked. Returns { error } or { score, hit, notes }.
+// settings fails. A run whose energy runs out failed the song, so it isn't ranked. Returns { error }
+// or { score, max, hit, notes }, max being the score of a perfect run.
 function replay(notes, events, config = CONFIG, modifiers = []) {
   if (!Array.isArray(events) || events.length > notes.length * 2 + 1000) return { error: 'Bad run log' };
   const used = new Uint8Array(notes.length);
-  let score = 0, hit = 0, combo = 0, latest = -Infinity, seen = 0, energy = config.energyStart;
+  let score = 0, max = 0, hit = 0, combo = 0, latest = -Infinity, seen = 0, energy = config.energyStart;
   for (const e of events) {
     if (!Array.isArray(e) || !e.every(Number.isFinite) || !Number.isInteger(e[1])) return { error: 'Bad run log' };
     const [t, points] = e;
@@ -110,25 +110,24 @@ function replay(notes, events, config = CONFIG, modifiers = []) {
     if (energy <= 0) return { error: 'The song was failed' };
     if (isBreak) { combo = 0; continue; }
     const isMiss = points === MISS && e.length === 2;
-    if (!isMiss && (points < 0 || e.length !== 7)) return { error: 'Bad run log' };
+    if (!isMiss && (points < 0 || e.length !== 8)) return { error: 'Bad run log' };
     const i = closestUnused(notes, used, t);
     if (i < 0) return { error: 'Run log does not match the map' };
     if (t < latest - ORDER_SLACK) return { error: 'Run log is out of order' };
     latest = Math.max(latest, t);
     used[i] = 1;
-    seen++;
+    max += perfectPoints(notes[i].link, ++seen, config);
     if (isMiss) { combo = 0; continue; }
-    const [, , cutTime, u, v, heading, speed] = e;
-    const judged = judgeCut(notes[i], { t: cutTime, u, v, heading, speed }, config);
+    const [, , cutTime, u, v, heading, before, after] = e;
+    const judged = judgeCut(notes[i], { t: cutTime, u, v, heading, before, after }, config);
     if (judged === null) return { error: 'A cut in the run log is outside the hitbox, timing window or cut angle' };
     if (judged !== points) return { error: 'A cut in the run log scored the wrong points' };
-    if (points === 0) continue; // a cut too weak to score: no points, combo kept
     combo++;
     hit++;
-    score = Math.floor(score + points * Math.min(combo, MAX_COMBO_MULTIPLIER));
+    score += points * Math.min(combo, MAX_COMBO_MULTIPLIER);
   }
   if (seen !== notes.length) return { error: 'Run log is incomplete' };
-  return { score, hit, notes: notes.length };
+  return { score, max, hit, notes: notes.length };
 }
 
 // Notes are sorted by time; finds the nearest not-yet-used one within SAME_NOTE of t.

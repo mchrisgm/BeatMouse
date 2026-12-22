@@ -318,6 +318,52 @@ test('the open menu picks up new songs and keeps the selected one', async () => 
   assert.equal(globals.songs.length, 2, 'never during a song');
 });
 
+test('accuracy is rounded down and picks the grade', () => {
+  const { accuracyOf, gradeFor } = load('UI.js', { localStorage: { getItem: () => null }, document: { getElementById: () => null } }, 'accuracyOf, gradeFor');
+  assert.deepEqual([accuracyOf(0, 0), accuracyOf(1, 3), accuracyOf(99999, 100000), accuracyOf(7, 7)], [0, 33.33, 99.99, 100]);
+  assert.equal([100, 99.99, 90, 89.99, 80, 79.99, 65, 64.99, 50, 49.99, 35, 34.99, 20, 19.99, 0].map(gradeFor).join(), 'SSS,SS,SS,S,S,A,A,B,B,C,C,D,D,E,E');
+});
+
+test('a swing is measured from the note\'s middle back to where the blade turned', () => {
+  const { swingBefore, alongCut } = load('functions.js', { addEventListener() {} }, 'swingBefore, alongCut');
+  const down = { x: 100, y: 100, heading: Math.PI / 2, unit: 50 };
+  const path = (...ys) => ys.map((y) => ({ x: 100, y }));
+  assert.equal(swingBefore(down, path(200, 100, 20, 0, 40, 90)), 2, 'the upward move before it does not count');
+  assert.equal(swingBefore(down, path(0, 40, 35, 90)), 2, 'a small wobble does not end it');
+  assert.equal(swingBefore(down, path(110)), 0);
+  assert.equal(alongCut(down, { x: 130, y: 160 }), 1.2);
+});
+
+test('near a screen edge the room there is counts as a full swing', () => {
+  const { edgeStretch } = load('functions.js', { addEventListener() {}, CONFIG: { edgeMargin: 0.35 }, width: 390, height: 844 }, 'edgeStretch');
+  const right = { x: 88, y: 420, heading: 0, unit: 65 }; // the left lane on a phone held upright
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 0.01, a + ' vs ' + b);
+  near(edgeStretch(right, 2, -1), 2 / (88 / 65 - 0.35)); // swinging in from the edge
+  assert.equal(edgeStretch(right, 1.2, 1), 1, 'plenty of room towards the middle');
+  assert.equal(edgeStretch({ ...right, x: 195 }, 2, -1), 1, 'and in the middle');
+  near(edgeStretch({ ...right, x: 5 }, 2, -1), 2 / 0.3);
+});
+
+test('the follow-through adds to a cut until the swing turns back', () => {
+  const { CONFIG } = require('../Public/scripts/config.js');
+  const scoring = require('../Public/scripts/scoring.js');
+  const { alongCut, SWING_WOBBLE } = load('functions.js', { addEventListener() {} }, 'alongCut, SWING_WOBBLE');
+  const run = (...ys) => {
+    const blade = { x: 0, y: 0, path: [] };
+    const note = { t: 0, heading: Math.PI / 2 };
+    const cut = scoring.roundCut({ t: 0, u: 0, v: 0, heading: note.heading, before: 2, after: 0 });
+    const block = { note, cut, swing: { x: 0, y: 0, heading: note.heading, unit: 50, stretch: 1 }, score: 85 };
+    const g = { ...scoring, CONFIG, alongCut, SWING_WOBBLE, blade, performance, paused: false, runConfig: CONFIG, runModifiers: [], rawScore: 170, score: 170,
+      swings: [{ block, entry: [0, 85, 0, 0, 0, 0, 2, 0], multiplier: 2, path: blade.path, furthest: -Infinity, ends: Infinity }] };
+    const { updateSwings } = load('level.js', g, 'updateSwings');
+    for (const y of ys) { blade.y = y; updateSwings(); }
+    return [block.score, g.score, g.swings.length];
+  };
+  assert.deepEqual(run(-30, 0, 30), [100, 200, 1], 'seen before the middle, still going');
+  assert.deepEqual(run(-30, 30, 70), [115, 230, 0]);
+  assert.deepEqual(run(30, 0, 70), [100, 200, 0], 'turned back');
+});
+
 test('calibration measures how late the slices land, and refuses uneven ones', () => {
   const { beatDelay } = load('training.js', {}, 'beatDelay');
   const slices = (delay, jitter = 0) => Array.from({ length: 20 }, (_, i) => i * 60 / 90 + 0.001 + delay + (i % 2 ? jitter : -jitter));
@@ -331,7 +377,7 @@ test('calibration measures how late the slices land, and refuses uneven ones', (
 
 test('songs sort by length and tempo with unknown ones last, and filter by difficulty or not cleared', () => {
   const byTitle = (a, b) => a.name.localeCompare(b.name);
-  const { SONG_SORTS, matchesFilter, profileStats } = load('progress.js', { byTitle, gradeFor: (a) => (a >= 0.95 ? 'S' : 'A') }, 'SONG_SORTS, matchesFilter, profileStats');
+  const { SONG_SORTS, matchesFilter, profileStats } = load('progress.js', { byTitle, accuracyOf: (a, b) => a * 100 / b, gradeFor: (a) => (a >= 90 ? 'SS' : 'A') }, 'SONG_SORTS, matchesFilter, profileStats');
   const list = [{ name: 'c', meta: { length: 200, difficulties: ['Hard'] } }, { name: 'a', meta: null }, { name: 'b', meta: { length: 100, difficulties: ['Standard Expert'] } }];
   const order = (sort) => [...list].sort(SONG_SORTS[sort]).map((s) => s.name).join('');
   assert.equal(order('title'), 'abc');
@@ -340,8 +386,8 @@ test('songs sort by length and tempo with unknown ones last, and filter by diffi
   assert.equal(order('fastest'), 'abc', 'no tempo known: A to Z');
   assert.deepEqual(list.map((s) => matchesFilter(s, 'Expert')), [false, false, true]);
   assert.ok(matchesFilter(list[1], 'unplayed'));
-  const stats = profileStats({ a: { Hard: { score: 10, hit: 4, notes: 4 }, Easy: { score: 5, hit: 3, notes: 4 } }, b: { Easy: { score: 1, hit: 0, notes: 0 } } });
-  assert.deepEqual([stats.songs, stats.score, stats.fullCombos, stats.sGrades], [2, 16, 1, 1]);
+  const stats = profileStats({ a: { Hard: { score: 10, max: 10, hit: 4, notes: 4 }, Easy: { score: 5, max: 10, hit: 3, notes: 4 } }, b: { Easy: { score: 1, max: 100, hit: 0, notes: 4 }, Hard: { score: 95, max: 100, hit: 3, notes: 4 }, Expert: { score: 60, max: 100, hit: 4, notes: 4 } } });
+  assert.deepEqual([stats.songs, stats.score, stats.fullCombos, stats.sGrades], [2, 171, 2, 2]);
   assert.equal(stats.achievements.map((a) => a[2]).join(), 'true,true,true,false');
 });
 

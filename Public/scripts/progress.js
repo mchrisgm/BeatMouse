@@ -1,8 +1,9 @@
 // The player's best runs: shown on the song list and difficulty buttons, and added up in the profile.
 // Logged-in players' bests come from the server. Guests' bests, and those on Beat Sage maps, stay in this browser.
 
-const LOCAL_BESTS_KEY = 'bestRuns';
-let bests = {}; // song name -> { difficulty: { score, hit, notes } }
+// These keys end in 115 because scores saved before cuts were worth 115 points are on another scale and don't count.
+const LOCAL_BESTS_KEY = 'bestRuns115';
+let bests = {}; // song name -> { difficulty: { score, hit, notes, max } }; max is a perfect run's score
 
 const localBests = () => JSON.parse(localStorage.getItem(LOCAL_BESTS_KEY) || '{}');
 const isLocalSong = (name) => name.startsWith('beatsage:');
@@ -22,13 +23,14 @@ function rankedSong() {
 }
 
 async function loadBests() {
+  for (const old of ['bestRuns', 'guestRuns', 'endlessBest']) localStorage.removeItem(old);
   const local = localBests();
   bests = loggedIn ? Object.fromEntries(Object.entries(local).filter(([name]) => isLocalSong(name))) : local;
   if (!loggedIn) return;
   try {
     const res = await apiFetch('/api/me/scores');
     if (!res.ok) throw new Error('Could not load your scores (' + res.status + ')');
-    for (const { song, difficulty, score, hit, notes } of (await res.json()).scores) (bests[song] ||= {})[difficulty] = { score, hit, notes };
+    for (const { song, difficulty, ...run } of (await res.json()).scores) (bests[song] ||= {})[difficulty] = run;
   } catch (e) {
     console.error(e);
   }
@@ -46,7 +48,7 @@ function recordBest(song, difficulty, run) {
 
 // ---- guests' runs: kept with their server tickets, and sent to the leaderboard once the player logs in ----
 
-const GUEST_RUNS_KEY = 'guestRuns';
+const GUEST_RUNS_KEY = 'guestRuns115';
 const MAX_GUEST_RUNS = 10; // as many as the server takes in a minute
 const guestRuns = () => JSON.parse(localStorage.getItem(GUEST_RUNS_KEY) || '[]');
 
@@ -72,7 +74,7 @@ async function sendGuestRuns() {
   else localStorage.removeItem(GUEST_RUNS_KEY);
 }
 
-const runGrade = (run) => gradeFor(run.notes ? run.hit / run.notes : 0);
+const runGrade = (run) => gradeFor(accuracyOf(run.score, run.max));
 const isFullCombo = (run) => run.notes > 0 && run.hit == run.notes;
 
 // The highest-scoring run on any difficulty, or null when the song was never cleared.
@@ -141,7 +143,7 @@ function profileStats(all) {
   const songs = Object.values(all).filter((diffs) => Object.keys(diffs).length);
   const runs = songs.flatMap((diffs) => Object.values(diffs));
   const fullCombos = runs.filter(isFullCombo).length;
-  const sGrades = runs.filter((r) => runGrade(r) == 'S').length;
+  const sGrades = runs.filter((r) => runGrade(r).startsWith('S')).length;
   return {
     songs: songs.length,
     score: runs.reduce((sum, r) => sum + r.score, 0),
@@ -151,7 +153,7 @@ function profileStats(all) {
     achievements: [
       ['First clear', 'Finish a song', songs.length > 0],
       ['Full combo', 'Hit every note in a song', fullCombos > 0],
-      ['S grade', 'Hit 95% of the notes', sGrades > 0],
+      ['S grade', 'Reach 80% accuracy', sGrades > 0],
       ['Ten songs', `Finish 10 different songs (${Math.min(songs.length, 10)} of 10)`, songs.length >= 10],
     ],
   };

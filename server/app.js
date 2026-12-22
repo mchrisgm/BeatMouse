@@ -137,9 +137,9 @@ function createApp({ catalog, scores, likes, users, crashes = createCrashes(), d
   app.post('/api/scores', limiter(1, 10), auth.requireUser, express.json({ limit: '300kb' }), songsReady, asyncHandler(async (req, res) => {
     const run = await runs.check(req.user, req.body && req.body.ticket, req.body && req.body.events);
     if (run.error) return res.status(400).json({ error: run.error });
-    const { song, difficulty, score, hit, notes, guestRun } = run;
+    const { song, difficulty, score, max, hit, notes, guestRun } = run;
     if (guestRun && !(await scores.claimGuestRun(guestRun, req.user.id))) return res.status(400).json({ error: 'That run is already on another account' });
-    res.json(await scores.submit({ song, difficulty, user: req.user, score, hit, notes }));
+    res.json(await scores.submit({ song, difficulty, user: req.user, score, max, hit, notes }));
   }));
 
   app.get('/api/admin/scores', limiter(1, 60), auth.requireAdmin, asyncHandler(async (req, res) => {

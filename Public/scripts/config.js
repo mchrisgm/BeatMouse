@@ -6,7 +6,17 @@ const CONFIG = {
   hitboxScale: 1.3,         // a note's hitbox is the cube grown by this much (1.2 = 20% bigger)
   bombHitboxScale: 1,       // the same for bombs (1 = exactly the bomb)
   cutAngleDegrees: 60,      // a cut counts within this many degrees either side of the arrow
-  fullSwingSpeed: 8000,     // swing speed that earns the full 100 swing points
+
+  // Points for a cut, 115 at most. Swings are measured along the cut, in cube sizes from the note's middle.
+  preSwingPoints: 70,       // for the swing before the note
+  preSwingLength: 2,        // how far out it has to start for all of them (Beat Saber: a 100 degree swing)
+  preSwingSeconds: 0.4,     // only movement this recent counts
+  followPoints: 30,         // for the swing after the note
+  followLength: 1.2,        // how far it has to carry on for all of them (Beat Saber: 60 degrees)
+  followSeconds: 0.3,       // how long it has to get there
+  edgeMargin: 0.35,         // near a screen edge a swing only has to reach this close to it, in cube sizes
+  centerPoints: 15,         // for cutting through the middle
+  linkPoints: 20,           // the flat score of a chain link
 
   // Timing: how long before and after its beat a note can be cut, in seconds
   hitEarlySeconds: 0.15,

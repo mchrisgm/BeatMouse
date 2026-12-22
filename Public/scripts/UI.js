@@ -701,7 +701,7 @@ function syncUi() {
     });
     if (practice && practice.builtIn) setIfChanged('tip', builtInTip(songTime()), (text) => { $('hud-tip').textContent = text; });
     if (endless) setIfChanged('tip', betweenSongs ? `Next: ${endless.title}` : '', (text) => { $('hud-tip').textContent = text; $('hud-tip').hidden = !text; });
-    setIfChanged('accuracy', judged ? Math.round(hit / judged * 100) : 100, (v) => { $('hud-accuracy').textContent = v + '%'; });
+    setIfChanged('accuracy', judged ? Math.floor(runAccuracy()) : 100, (v) => { $('hud-accuracy').textContent = v + '%'; });
     setIfChanged('mode', modeText(), (text) => { $('hud-mode').textContent = text; $('hud-mode').hidden = !text; });
     setIfChanged('combo', combo, (v) => { $('hud-combo').textContent = v; });
     setIfChanged('score', score, (v) => { $('hud-score').textContent = formatScore(v); });
@@ -747,14 +747,18 @@ function renderResults() {
   $('results-difficulty').textContent = selectedDifficultyLabel();
   $('results-cuts').textContent = hit + ' / ' + notes;
   $('results-score').textContent = formatScore(score);
-  const accuracy = notes ? hit / notes : 0;
-  $('results-accuracy').textContent = Math.round(accuracy * 100) + '%';
-  $('results-grade').textContent = $('results-grade').dataset.grade = runFailed && !endless ? 'F' : gradeFor(accuracy);
+  $('results-accuracy').textContent = runAccuracy() + '%';
+  $('results-grade').textContent = $('results-grade').dataset.grade = runFailed && !endless ? 'F' : gradeFor(runAccuracy());
   $('results-share').hidden = !canShare() || Boolean(practice) || (runFailed && !endless);
   $('results-share').textContent = !endless && rankedSong() ? 'Challenge' : 'Share';
 }
 
-const gradeFor = (accuracy) => accuracy >= 0.95 ? 'S' : accuracy >= 0.85 ? 'A' : accuracy >= 0.7 ? 'B' : accuracy >= 0.5 ? 'C' : 'D';
+// The run's points as a share of a perfect run's up to the same note, in percent. Modifiers multiply both, so they cancel out.
+// Rounded down to two decimals, so 100% is only ever a perfect run and the number on screen always matches the grade.
+const accuracyOf = (points, max) => max ? Math.floor(points * 10000 / max) / 100 : 0;
+const runAccuracy = () => accuracyOf(rawScore, rawMax);
+const GRADES = [[100, 'SSS'], [90, 'SS'], [80, 'S'], [65, 'A'], [50, 'B'], [35, 'C'], [20, 'D'], [0, 'E']];
+const gradeFor = (percent) => GRADES.find(([from]) => percent >= from)[1];
 
 function renderLeaderboard() {
   const list = $('leaderboard-list');
@@ -820,7 +824,7 @@ async function submitScore() {
   if (scoreSubmitted || !run) return;
   scoreSubmitted = true;
   const difficulty = selected_difficulty;
-  const result = { score, hit, notes: noteCount };
+  const result = { score, hit, notes: noteCount, max: withMultiplier(rawMax) };
   const saved = () => {
     recordBest(run.song, difficulty, result);
     renderSongList();
@@ -876,4 +880,5 @@ function showPopup(text, x, y, color, miss) {
     { opacity: 0, transform: 'translate(-50%, -180%) scale(1)' },
   ], { duration: 700, easing: 'cubic-bezier(.2,.8,.2,1)' })
     .onfinish = () => { el.remove(); popupPool.push(el); };
+  return el;
 }

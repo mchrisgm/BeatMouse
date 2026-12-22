@@ -6,7 +6,8 @@ function isTyping() {
 
 // The blade: the mouse, or the finger that is slicing. px/py is where it was last frame.
 // Fingers on the joystick or HUD buttons (.touch-control) never slice.
-const blade = { x: 0, y: 0, px: 0, py: 0, finger: null };
+// path is where it was over the last frames, oldest first; a finger landing starts a new one.
+const blade = { x: 0, y: 0, px: 0, py: 0, finger: null, path: [] };
 
 addEventListener('pointerdown', (event) => {
   if (event.pointerType == 'mouse' || event.target.closest('.touch-control')) return;
@@ -14,6 +15,7 @@ addEventListener('pointerdown', (event) => {
   // Start the swipe where the finger lands, not from where the last one lifted.
   blade.x = blade.px = event.clientX;
   blade.y = blade.py = event.clientY;
+  blade.path = [{ x: blade.x, y: blade.y, at: performance.now() }];
 });
 
 addEventListener('pointermove', (event) => {
@@ -30,6 +32,35 @@ addEventListener('pointercancel', liftFinger);
 function endBladeFrame() {
   blade.px = blade.x;
   blade.py = blade.y;
+  const now = performance.now();
+  blade.path.push({ x: blade.x, y: blade.y, at: now });
+  while (blade.path[0].at < now - CONFIG.preSwingSeconds * 1000) blade.path.shift();
+}
+
+// How far point p is past the middle (x, y) of a cut note along the cut's heading, in cube sizes of unit pixels.
+const alongCut = ({ x, y, heading, unit }, p) => ((p.x - x) * Math.cos(heading) + (p.y - y) * Math.sin(heading)) / unit;
+const SWING_WOBBLE = 0.15; // moving back by more than this many cube sizes ends a swing
+
+// Notes near a screen edge leave less room than a full swing needs. What to multiply a swing's reach by, so using
+// the room there is counts as all of it. way is -1 for the side the swing comes from, 1 for the side it goes to.
+function edgeStretch({ x, y, heading, unit }, needed, way) {
+  const dx = Math.cos(heading) * way, dy = Math.sin(heading) * way;
+  const across = dx > 0 ? (width - x) / dx : dx < 0 ? -x / dx : Infinity;
+  const down = dy > 0 ? (height - y) / dy : dy < 0 ? -y / dy : Infinity;
+  const room = Math.max(0.3, Math.min(across, down) / unit - CONFIG.edgeMargin); // 0.3: never a free swing
+  return Math.max(1, needed / room);
+}
+
+// How far before the note's middle the swing began: back along the path until the blade was coming from the other way.
+function swingBefore(cut, path) {
+  let before = 0, furthest = -Infinity;
+  for (let i = path.length - 1; i >= 0; i--) {
+    const d = -alongCut(cut, path[i]);
+    if (d < furthest - SWING_WOBBLE) break;
+    furthest = Math.max(furthest, d);
+    before = Math.max(before, d);
+  }
+  return before;
 }
 
 // Mouse trail: 40 dots that follow the blade, drawn on one 2D canvas over the game.

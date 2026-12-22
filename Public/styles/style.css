@@ -1366,7 +1366,7 @@ body:not(.touch) .pause-button {
   filter: drop-shadow(0 0 18px rgba(176, 61, 255, 0.5));
 }
 
-.grade[data-grade="S"] {
+.grade[data-grade^="S"] {
   background: linear-gradient(180deg, #fff3b0, #ffc93d);
   -webkit-background-clip: text;
   background-clip: text;
@@ -2019,12 +2019,12 @@ body.touch .mouse-only {
 
 .best-grade { color: var(--cyan); font-weight: normal; }
 .best .best-grade { font-size: 1.25rem; }
-.best-grade[data-grade="S"] { color: #ffc93d; }
+.best-grade[data-grade^="S"] { color: #ffc93d; }
 .song-pick[aria-pressed="true"] .best-grade { color: #0b6a94; }
-.song-pick[aria-pressed="true"] .best-grade[data-grade="S"] { color: #8a5a00; }
+.song-pick[aria-pressed="true"] .best-grade[data-grade^="S"] { color: #8a5a00; }
 .difficulties button .best-grade { margin-left: 0.5em; }
 .difficulties button[aria-pressed="true"] .best-grade { color: #0b6a94; }
-.difficulties button[aria-pressed="true"] .best-grade[data-grade="S"] { color: #8a5a00; }
+.difficulties button[aria-pressed="true"] .best-grade[data-grade^="S"] { color: #8a5a00; }
 
 .song-tools { display: flex; gap: 8px; }
 

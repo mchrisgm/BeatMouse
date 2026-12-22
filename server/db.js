@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS scores (
   name text NOT NULL, score integer NOT NULL, hit integer NOT NULL, notes integer NOT NULL,
   at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (song, difficulty, user_id));
+-- The score of a perfect run with the same modifiers.
+ALTER TABLE scores ADD COLUMN IF NOT EXISTS max_score integer;
 CREATE INDEX IF NOT EXISTS scores_board ON scores (song, difficulty, score DESC);
 CREATE INDEX IF NOT EXISTS scores_user ON scores (user_id);
 CREATE TABLE IF NOT EXISTS likes (user_id text NOT NULL, song text NOT NULL, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, song));
@@ -99,6 +101,9 @@ function openDatabase({ url, dbx, dir, log, pool = new Pool({ connectionString: 
       await importJson(c, { dbx, dir, log });
       await c.query("INSERT INTO meta VALUES ('imported', now()::text)");
     }
+    // Scores from before cuts were worth 115 points have no max_score. They are on another scale, so boards start fresh without them.
+    const old = await c.query('DELETE FROM scores WHERE max_score IS NULL');
+    if (old.rowCount) log.info('cleared scores from the old scoring', { scores: old.rowCount });
   }).catch((err) => {
     setup = null;
     log.error('database setup failed', { error: err.message });
@@ -119,10 +124,10 @@ function openDatabase({ url, dbx, dir, log, pool = new Pool({ connectionString: 
       return rows.map((r) => ({ ...r, at: r.at.toISOString() }));
     },
     // Keeps each player's best run per song and difficulty, in one statement so racing saves can't lose one.
-    async submit({ song, difficulty, user, score, hit, notes }) {
-      const { rows } = await q(`INSERT INTO scores (song, difficulty, user_id, name, score, hit, notes) VALUES ($1,$2,$3,$4,$5,$6,$7)
-        ON CONFLICT (song, difficulty, user_id) DO UPDATE SET name=EXCLUDED.name, score=EXCLUDED.score, hit=EXCLUDED.hit, notes=EXCLUDED.notes, at=now()
-        WHERE scores.score < EXCLUDED.score RETURNING score`, [song, difficulty, user.id, user.name, score, hit, notes]);
+    async submit({ song, difficulty, user, score, max, hit, notes }) {
+      const { rows } = await q(`INSERT INTO scores (song, difficulty, user_id, name, score, hit, notes, max_score) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+        ON CONFLICT (song, difficulty, user_id) DO UPDATE SET name=EXCLUDED.name, score=EXCLUDED.score, hit=EXCLUDED.hit, notes=EXCLUDED.notes, max_score=EXCLUDED.max_score, at=now()
+        WHERE scores.score < EXCLUDED.score RETURNING score`, [song, difficulty, user.id, user.name, score, hit, notes, max]);
       if (rows.length) return { improved: true, best: score };
       const best = await q('SELECT score FROM scores WHERE song=$1 AND difficulty=$2 AND user_id=$3', [song, difficulty, user.id]);
       return { improved: false, best: best.rows[0].score };
@@ -142,7 +147,7 @@ function openDatabase({ url, dbx, dir, log, pool = new Pool({ connectionString: 
       return rows.length ? { rank: rows[0].rank, score: rows[0].score } : null;
     },
     async ofUser(userId) {
-      return (await q('SELECT song, difficulty, score, hit, notes FROM scores WHERE user_id=$1', [userId])).rows;
+      return (await q('SELECT song, difficulty, score, max_score AS max, hit, notes FROM scores WHERE user_id=$1', [userId])).rows;
     },
     async remove(song, difficulty, userId) {
       return (await q('DELETE FROM scores WHERE song=$1 AND difficulty=$2 AND user_id=$3', [song, difficulty, userId])).rowCount > 0;

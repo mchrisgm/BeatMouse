@@ -381,16 +381,18 @@ test('deleting an account removes its likes and scores and ends its sessions', a
   assert.equal((await (await fetch(`${base}/api/me`, { headers: { cookie: fresh } })).json()).user.id, '42');
 });
 
-// A clean downward cut through the middle of a note at time t: 30 accuracy + speed/8000*100 swing points.
+// A clean downward cut through the middle of a note at time t with a full follow-through: 45 points + 70 for a swing
+// that starts 2 cube sizes before it.
 const DOWN = 1.5708;
-const cut = (t, points, speed, { dt = 0.01, u = 0, v = 0, heading = DOWN } = {}) => [t, points, t + dt, u, v, heading, speed];
+const cut = (t, points, before, { dt = 0.01, u = 0, v = 0, heading = DOWN, after = 1.2 } = {}) => [t, points, t + dt, u, v, heading, before, after];
+const SWING_100 = 11 / 7, SWING_110 = 13 / 7; // for cuts worth 100 and 110
 
 // A ticket as if the run had started `ago` seconds back.
 const ticketFor = (id, ago, song = 'Lone_Digger', difficulty = 'Expert') =>
   jwt.sign({ song, difficulty, iat: Math.floor(Date.now() / 1000) - ago }, SECRET, { subject: id, expiresIn: '3h', audience: 'run' });
 
 test('scores are worked out on the server from a ticketed run log and keep each player best', async () => {
-  const events = [cut(0, 100, 5600), cut(0.48, 110, 6400), [240, -1]]; // 100 + 110*2, then a miss
+  const events = [cut(0, 100, SWING_100), cut(0.48, 110, SWING_110), [240, -1]]; // 100 + 110*2, then a miss
   const run = { ticket: ticketFor('7', 300), events };
   assert.equal((await post('/api/scores', run)).status, 401);
   const me = cookieFor('7', 'Ana');
@@ -408,12 +410,12 @@ test('scores are worked out on the server from a ticketed run log and keep each 
 
   // The browser's score is ignored even if sent.
   assert.deepEqual(await (await post('/api/scores', { ...run, score: 999999 }, me)).json(), { improved: true, best: 320 });
-  assert.deepEqual(await (await post('/api/scores', { ...run, events: [cut(0, 30, 0), cut(0.48, 30, 0), [240, -1]] }, me)).json(), { improved: false, best: 320 });
-  // A bomb or wall break resets the combo: 130 + 130 (x1 again) + 130*2.
-  await post('/api/scores', { ticket: ticketFor('8', 300), events: [cut(0, 130, 8000), [0.3, -2], cut(0.48, 130, 8000), cut(240, 130, 8000)] }, cookieFor('8', 'Ben'));
+  assert.deepEqual(await (await post('/api/scores', { ...run, events: [cut(0, 45, 0), cut(0.48, 45, 0), [240, -1]] }, me)).json(), { improved: false, best: 320 });
+  // A bomb or wall break resets the combo: 115 + 115 (x1 again) + 115*2.
+  await post('/api/scores', { ticket: ticketFor('8', 300), events: [cut(0, 115, 2), [0.3, -2], cut(0.48, 115, 2), cut(240, 115, 2)] }, cookieFor('8', 'Ben'));
 
   const board = await (await fetch(`${base}/api/scores?song=Lone_Digger&difficulty=Expert`)).json();
-  assert.deepEqual(board.scores.map((s) => [s.name, s.score, s.hit, s.notes]), [['Ben', 520, 3, 3], ['Ana', 320, 2, 3]]);
+  assert.deepEqual(board.scores.map((s) => [s.name, s.score, s.hit, s.notes]), [['Ben', 460, 3, 3], ['Ana', 320, 2, 3]]);
   assert.equal(board.scores[0].id, undefined);
 
   // Admins can list ids and remove a cheated entry.
@@ -424,7 +426,7 @@ test('scores are worked out on the server from a ticketed run log and keep each 
   const del = (user) => fetch(`${base}/api/admin/scores?song=Lone_Digger&difficulty=Expert&user=${user}`, { method: 'DELETE', headers: { cookie: admin } });
   assert.equal((await del('8')).status, 200);
   assert.equal((await del('8')).status, 404);
-  await post('/api/scores', { ticket: ticketFor('8', 300), events: [cut(0, 130, 8000), [0.3, -2], cut(0.48, 130, 8000), cut(240, 130, 8000)] }, cookieFor('8', 'Ben'));
+  await post('/api/scores', { ticket: ticketFor('8', 300), events: [cut(0, 115, 2), [0.3, -2], cut(0.48, 115, 2), cut(240, 115, 2)] }, cookieFor('8', 'Ben'));
 
   await scores.flush();
   const saved = JSON.parse(dbx.files.get('/_beatmouse/scores.json'));
@@ -521,7 +523,7 @@ test('sends security headers', async () => {
 
 test('a failed scores read is a 503 and never overwrites the saved file', async () => {
   const flaky = fakeDropbox();
-  flaky.files.set('/_beatmouse/scores.json', JSON.stringify({ 'Lone_Digger/Expert': [{ id: '9', name: 'Old', score: 5, hit: 1, notes: 1 }] }));
+  flaky.files.set('/_beatmouse/scores.json', JSON.stringify({ 'Lone_Digger/Expert': [{ id: '9', name: 'Old', score: 5, max: 9, hit: 1, notes: 1 }, { id: '8', name: 'Before 115', score: 900, hit: 1, notes: 1 }] }));
   const realDownload = flaky.filesDownload;
   let down = true;
   flaky.filesDownload = async (args) => {
@@ -562,20 +564,21 @@ test('login returns to a page on this site and nowhere else', async () => {
 
 test('a run log must cover every note once, and each cut is judged again with the server settings', () => {
   const notes = [{ t: 0, link: false, heading: DOWN }, { t: 0.48, link: true, heading: null }, { t: 240, link: false, heading: DOWN }];
-  assert.deepEqual(replay(notes, [cut(0, 100, 5600), cut(0.48, 20, 0, { heading: 0 }), cut(240, 130, 9000)]), { score: 100 + 40 + 390, hit: 3, notes: 3 });
-  assert.deepEqual(replay(notes, [cut(0, 0, 0, { u: 1.3 }), [0.48, -1], [240, -1]]), { score: 0, hit: 0, notes: 3 });
+  assert.deepEqual(replay(notes, [cut(0, 100, SWING_100), cut(0.48, 20, 0, { heading: 0 }), cut(240, 115, 9)]), { score: 100 + 40 + 345, max: 115 + 40 + 345, hit: 3, notes: 3 });
+  assert.deepEqual(replay(notes, [cut(0, 0, 0, { u: 1.3, after: 0 }), [0.48, -1], [240, -1]]), { score: 0, max: 500, hit: 1, notes: 3 });
   const rest = [cut(0.48, 20, 0), [240, -1]];
   for (const [why, bad] of [
-    ['incomplete', [cut(0, 100, 5600), cut(0.48, 20, 0)]],
-    ['note twice', [cut(0, 100, 5600), ...rest, [240, -1]]],
-    ['not a note time', [cut(0, 100, 5600), cut(0.5, 20, 0), [240, -1]]],
-    ['misses moved first to keep the combo', [[240, -1], cut(0, 130, 8000), cut(0.48, 20, 0)]],
-    ['wrong points', [cut(0, 130, 5600), ...rest]],
-    ['link not 20', [cut(0, 100, 5600), cut(0.48, 110, 0), [240, -1]]],
-    ['bigger hitbox', [cut(0, 100, 5600, { u: 2 }), ...rest]],
-    ['cut too late', [cut(0, 100, 5600, { dt: 0.3 }), ...rest]],
-    ['cut too early', [cut(0, 100, 5600, { dt: -0.2 }), ...rest]],
-    ['wrong direction', [cut(0, 100, 5600, { heading: 0 }), ...rest]],
+    ['incomplete', [cut(0, 100, SWING_100), cut(0.48, 20, 0)]],
+    ['note twice', [cut(0, 100, SWING_100), ...rest, [240, -1]]],
+    ['not a note time', [cut(0, 100, SWING_100), cut(0.5, 20, 0), [240, -1]]],
+    ['misses moved first to keep the combo', [[240, -1], cut(0, 115, 2), cut(0.48, 20, 0)]],
+    ['wrong points', [cut(0, 115, SWING_100), ...rest]],
+    ['link not 20', [cut(0, 100, SWING_100), cut(0.48, 110, 0), [240, -1]]],
+    ['bigger hitbox', [cut(0, 100, SWING_100, { u: 2 }), ...rest]],
+    ['cut too late', [cut(0, 100, SWING_100, { dt: 0.3 }), ...rest]],
+    ['cut too early', [cut(0, 100, SWING_100, { dt: -0.2 }), ...rest]],
+    ['wrong direction', [cut(0, 100, SWING_100, { heading: 0 }), ...rest]],
+    ['follow-through not counted', [cut(0, 100, SWING_100, { after: 0.5 }), ...rest]],
     ['cut data missing', [[0, 100], ...rest]],
     ['not numbers', [[0, 100, 'x', 0, 0, DOWN, 1], ...rest]],
     ['not a list', 'nope'],
@@ -597,32 +600,48 @@ test('modifiers are signed into the ticket and change the score and the judging'
     const run = await runs.check({ id: '77' }, ticket, events);
     return run.error || run.score;
   };
-  const run = [cut(0, 100, 5600), cut(0.48, 110, 6400), [240, -1]]; // 320 points
+  const run = [cut(0, 100, SWING_100), cut(0.48, 110, SWING_110), [240, -1]]; // 320 points
   assert.equal(await submit([], run), 320);
   assert.equal(await submit(['noBombs', 'late'], run), Math.floor(320 * 0.99));
   // Wider and tighter hitboxes.
-  const wide = [cut(0, 70, 5600, { u: 1.5 }), [0.48, -1], [240, -1]];
+  const wide = [cut(0, 85, SWING_100, { u: 1.5 }), [0.48, -1], [240, -1]];
   assert.match(await submit([], wide), /outside/);
-  assert.equal(typeof await submit(['bigHitbox'], [cut(0, 71, 5600, { u: 1.5 }), [0.48, -1], [240, -1]]), 'number');
-  assert.match(await submit(['strict'], [cut(0, 100, 5600, { u: 1.2 }), [0.48, -1], [240, -1]]), /outside/);
-  // Dots take any direction, without the accuracy points.
-  assert.equal(await submit(['dots'], [cut(0, 70, 5600, { heading: 0 }), [0.48, -1], [240, -1]]), 49);
+  assert.equal(typeof await submit(['bigHitbox'], [cut(0, 86, SWING_100, { u: 1.5 }), [0.48, -1], [240, -1]]), 'number');
+  assert.match(await submit(['strict'], [cut(0, 100, SWING_100, { u: 1.2 }), [0.48, -1], [240, -1]]), /outside/);
+  // Dots take any direction, for the same points.
+  assert.equal(await submit(['dots'], [cut(0, 100, SWING_100, { heading: 0 }), [0.48, -1], [240, -1]]), 70);
   // Song speed sets how soon a run can end.
   assert.equal(await submit(['fast'], run, 205), 368);
   assert.match(await submit([], run, 205), /faster/);
   assert.match(await submit(['slow'], run, 250), /faster/);
   // One life: a miss fails the song, and failed songs are not ranked.
-  assert.match(await submit(['oneLife'], [cut(0, 100, 5600), [0.48, -1], [240, -1]]), /failed/);
-  assert.equal(await submit(['oneLife'], [cut(0, 100, 5600), [0.3, -2], cut(0.48, 110, 6400), cut(240, 110, 6400)]), Math.floor((100 + 110 + 220) * 1.1));
+  assert.match(await submit(['oneLife'], [cut(0, 100, SWING_100), [0.48, -1], [240, -1]]), /failed/);
+  assert.equal(await submit(['oneLife'], [cut(0, 100, SWING_100), [0.3, -2], cut(0.48, 110, SWING_110), cut(240, 110, SWING_110)]), Math.floor((100 + 110 + 220) * 1.1));
 });
 
 test('a run whose energy ran out is rejected, unless No fail is on', () => {
   const notes = Array.from({ length: 12 }, (_, i) => ({ t: i, link: false, heading: DOWN }));
-  const misses = (n) => notes.map((note, i) => (i < n ? [note.t, -1] : cut(note.t, 100, 5600)));
+  const misses = (n) => notes.map((note, i) => (i < n ? [note.t, -1] : cut(note.t, 100, SWING_100)));
   assert.equal(replay(notes, misses(8)).hit, 4); // 50 - 8 * 6 = 2 energy left
   assert.match(replay(notes, misses(9)).error, /failed/);
   assert.match(replay(notes, [...misses(8).slice(0, 8), [7.5, -2], ...misses(8).slice(8)]).error, /failed/, 'bombs and walls drain it too');
   assert.equal(replay(notes, misses(9), undefined, ['noFail']).hit, 3);
+});
+
+test('a cut is worth 70 for the swing before it, 30 for the follow-through and 15 for the middle', () => {
+  const { judgeCut, perfectPoints } = require('../Public/scripts/scoring.js');
+  const { CONFIG } = require('../Public/scripts/config.js');
+  const points = (c, note = { t: 0, heading: DOWN }) => judgeCut(note, { t: 0, u: 0, v: 0, heading: DOWN, before: 0, after: 0, ...c }, CONFIG);
+  const edge = { u: CONFIG.hitboxScale };
+  assert.equal(points({ ...edge, before: 5 }), 70);
+  assert.equal(points({ ...edge, before: 1 }), 35);
+  assert.equal(points({ ...edge, after: 5 }), 30);
+  assert.equal(points({}), 15);
+  assert.equal(points({ u: CONFIG.hitboxScale / 2 }), 8);
+  assert.equal(points({ v: 1 }), 15, 'how deep the blade was when the cut was seen does not matter');
+  assert.equal(points({ before: 5, after: 5 }, { t: 0, heading: null }), 115, 'dots too');
+  assert.equal(points({}, { t: 0, heading: null, link: true }), 20);
+  assert.deepEqual([1, 8, 9].map((n) => perfectPoints(false, n, CONFIG)), [115, 920, 920]);
 });
 
 test('small notes and the much faster song', () => {
@@ -639,7 +658,7 @@ test("a guest's run counts once, for the account they log in to", async () => {
   assert.equal(jwt.decode(ticket).sub, 'guest');
   const { exp, aud, sub, iat, ...claims } = jwt.decode(ticket);
   const played = jwt.sign({ ...claims, iat: iat - 300 }, SECRET, { subject: sub, expiresIn: '7d', audience: aud }); // the song has played
-  const run = { ticket: played, events: [cut(0, 100, 5600), cut(0.48, 110, 6400), [240, -1]] };
+  const run = { ticket: played, events: [cut(0, 100, SWING_100), cut(0.48, 110, SWING_110), [240, -1]] };
   assert.equal((await post('/api/scores', run)).status, 401);
   assert.deepEqual(await (await post('/api/scores', run, cookieFor('7'))).json(), { improved: true, best: 320 });
   assert.equal((await post('/api/scores', run, cookieFor('8'))).status, 400, 'not for a second account');
@@ -677,7 +696,7 @@ test('browser errors are grouped, for admins only', async () => {
 });
 
 test('players get their own rank and their best runs', async () => {
-  for (let i = 0; i < 12; i++) await scores.submit({ song: 'Album/Lone', difficulty: 'Expert', user: { id: `p${i}`, name: `P${i}` }, score: 1000 - i, hit: 1, notes: 2 });
+  for (let i = 0; i < 12; i++) await scores.submit({ song: 'Album/Lone', difficulty: 'Expert', user: { id: `p${i}`, name: `P${i}` }, score: 1000 - i, max: 1000, hit: 1, notes: 2 });
   const board = async (cookie) => (await fetch(`${base}/api/scores?song=Album%2FLone&difficulty=Expert`, { headers: cookie ? { cookie } : {} })).json();
   assert.equal((await board()).me, null);
   assert.equal((await board(cookieFor('nobody'))).me, null);
@@ -686,7 +705,7 @@ test('players get their own rank and their best runs', async () => {
   assert.deepEqual(mine.me, { rank: 12, score: 989 });
   assert.equal((await fetch(`${base}/api/me/scores`)).status, 401);
   const res = await fetch(`${base}/api/me/scores`, { headers: { cookie: cookieFor('p11') } });
-  assert.deepEqual(await res.json(), { scores: [{ song: 'Album/Lone', difficulty: 'Expert', score: 989, hit: 1, notes: 2 }] });
+  assert.deepEqual(await res.json(), { scores: [{ song: 'Album/Lone', difficulty: 'Expert', score: 989, max: 1000, hit: 1, notes: 2 }] });
 });
 
 test('BeatSaver runs are checked against the map BeatSaver has', async () => {
@@ -713,8 +732,8 @@ test('BeatSaver runs are checked against the map BeatSaver has', async () => {
   assert.equal(calls.filter((u) => u.endsWith('.zip')).length, 1, 'the map is downloaded once');
 
   const ticket = jwt.sign({ song: 'beatsaver:1a2b', difficulty: 'Standard Easy', modifiers: [], hash, iat: Math.floor(Date.now() / 1000) - 300 }, SECRET, { subject: '5', audience: 'run' });
-  const run = await runs.check(me, ticket, [cut(0, 100, 5600), [0.48, -1], [240, -1]]);
-  assert.deepEqual(run, { song: 'beatsaver:1a2b', difficulty: 'Standard Easy', score: 100, hit: 1, notes: 3 });
+  const run = await runs.check(me, ticket, [cut(0, 100, SWING_100), [0.48, -1], [240, -1]]);
+  assert.deepEqual(run, { song: 'beatsaver:1a2b', difficulty: 'Standard Easy', score: 100, max: 115 * (1 + 2 + 3), hit: 1, notes: 3 });
 });
 
 test('song lengths come from the first and last bytes of the audio', async () => {
