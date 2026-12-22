@@ -28,7 +28,8 @@ const CONFIG = {
   noteAhead: 3600,          // how far down the track notes appear
   unitsPerMetre: 100,       // turns a map's note speed (NJS, metres a second) into world units
 
-  // Walls: a side step reaches 50 and a wall over the middle lanes ends at 55, so without a margin it can't be dodged
+  // Walls: one over the middle lanes ends 55 from the middle
+  sideStep: 90,             // how far the joystick and the keys move the player to each side (90 = the outer lane)
   wallMargin: 15,           // how far past a wall's side the player can be before it counts
 
   // Energy (0 to 100): the song is failed when it runs out
@@ -58,7 +59,7 @@ const CONFIG = {
   // Distance behind the beat line = cameraNear + cameraStep * the Settings slider (0-100)
   cameraNear: 305,
   cameraStep: 3,
-  joystickSpeed: 360,         // how fast the held joystick and the keys move the player, in units a second (the edge is 50 away)
+  joystickSpeed: 360,         // how fast the held joystick and the keys move the player, in units a second (see sideStep)
   joystickReturnSeconds: 0.4, // how long the player takes to ease back after letting go of the joystick or a key, and to tilt with W/S
 };
 

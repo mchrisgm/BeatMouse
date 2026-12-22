@@ -30,14 +30,14 @@ function movePlayer(targetX, targetY, dt) {
 
 // Left/right like A/D, down crouches like Shift, up rises.
 function joystick_movement(dt) {
-  if (canvasState == GAME && joystick.held) movePlayer(joystick.x * 50, joystick.y * (joystick.y > 0 ? 50 : 25), dt);
+  if (canvasState == GAME && joystick.held) movePlayer(joystick.x * CONFIG.sideStep, joystick.y * (joystick.y > 0 ? 50 : 25), dt);
   else movePlayer(null, null, dt);
 }
 
 // The keys in Settings > Controls: step aside, or half as far, crouch, and look up and down.
 function keyboard_movement(dt) {
   const held = (action) => !isTyping() && keycodeIsDown(options.keys[action]);
-  const side = canvasState != GAME ? null : held('left') ? -50 : held('right') ? 50 : held('halfRight') ? 25 : held('halfLeft') ? -25 : null;
+  const side = canvasState != GAME ? null : held('left') ? -CONFIG.sideStep : held('right') ? CONFIG.sideStep : held('halfRight') ? CONFIG.sideStep / 2 : held('halfLeft') ? -CONFIG.sideStep / 2 : null;
   movePlayer(side, held('duck') ? 50 : null, dt);
 
   // The view eases to its new angle the way the player eases back.
