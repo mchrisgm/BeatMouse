@@ -56,11 +56,15 @@ function initUi() {
       $('song-timing').dispatchEvent(new Event('input'));
     });
   }
-  $('bluetooth-mode').checked = options.bluetooth.value;
-  $('bluetooth-mode').addEventListener('change', (e) => {
-    options.bluetooth.value = e.target.checked;
-    saveOptions();
-  });
+  for (const [id, key] of [['bluetooth-mode', 'bluetooth'], ['light-show', 'light_Show'], ['score-popups', 'score_Popups'],
+    ['cut-effects', 'cut_Effects'], ['vibration', 'vibration'], ['show-fps', 'show_Fps']]) {
+    $(id).checked = options[key].value;
+    $(id).addEventListener('change', (e) => {
+      options[key].value = e.target.checked;
+      saveOptions();
+    });
+  }
+  initModifiers();
 
   const stageSelect = $('stage-select');
   for (const s of STAGES) stageSelect.add(new Option(s.name, s.id));
@@ -120,8 +124,53 @@ function initUi() {
   $('daily-reminder').checked = Boolean(localStorage.getItem('dailyReminder'));
   $('daily-reminder').addEventListener('change', async (e) => { e.target.checked = await setDailyReminder(e.target.checked); });
   for (const el of document.querySelectorAll('.app-only')) el.hidden = !IS_APP;
+  $('vibration').closest('label').hidden = !IS_APP && !(navigator.vibrate && matchMedia('(pointer: coarse)').matches);
 
   renderAccount();
+}
+
+const MODIFIER_LABELS = {
+  dots: ['Dot notes only', 'Cut in any direction.'],
+  slow: ['Slower song', 'Song and notes at 85% speed.'],
+  bigHitbox: ['Bigger hitboxes', 'Notes are easier to reach.'],
+  noBombs: ['No bombs', ''],
+  noWalls: ['No walls', ''],
+  vanish: ['Disappearing arrows', 'Arrows fade before the note arrives.'],
+  ghost: ['Ghost notes', 'Only arrows show, then they fade.'],
+  fast: ['Faster song', 'Song and notes at 120% speed.'],
+  strict: ['Strict cuts', 'Smaller hitbox and tighter angle.'],
+  late: ['Late notes', 'Notes appear much closer to you.'],
+  oneLife: ['One life', 'The first missed note ends the song.'],
+  mirror: ['Mirror', 'Flips the map left to right.'],
+};
+
+function initModifiers() {
+  const boxes = {};
+  const render = () => {
+    const active = options.modifiers.value;
+    for (const name in boxes) boxes[name].checked = active.includes(name);
+    $('score-multiplier').hidden = !active.length;
+    $('score-multiplier').textContent = `Score x${scoreMultiplier(active, CONFIG)}`;
+  };
+  for (const [name, [label, hint]] of Object.entries(MODIFIER_LABELS)) {
+    const multiplier = CONFIG.scoreMultipliers[name];
+    const row = document.createElement('label');
+    row.className = 'setting setting-check';
+    row.innerHTML = '<span class="setting-row"><span></span><output></output><input type="checkbox"></span>';
+    row.querySelector('span span').textContent = label;
+    row.querySelector('output').textContent = multiplier == 1 ? '' : `x${multiplier}`;
+    if (hint) row.append(Object.assign(document.createElement('span'), { className: 'setting-hint', textContent: hint }));
+    boxes[name] = row.querySelector('input');
+    boxes[name].addEventListener('change', (e) => {
+      // Turning one on turns off those it can't be combined with.
+      const others = options.modifiers.value.filter((m) => m != name && !(e.target.checked && clashesWith(name).includes(m)));
+      options.modifiers.value = e.target.checked ? [...others, name] : others;
+      saveOptions();
+      render();
+    });
+    $('modifiers').append(row);
+  }
+  render();
 }
 
 function leaveSong() {
@@ -588,11 +637,11 @@ function refreshLeaderboard(force) {
 }
 
 // The server signs when a run starts, so a score can't be posted for a song nobody played.
-function requestRunTicket(song, difficulty) {
+function requestRunTicket(song, difficulty, modifiers) {
   return apiFetch('/api/runs', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ song, difficulty }),
+    body: JSON.stringify({ song, difficulty, modifiers }),
   })
     .then((res) => res.ok ? res.json() : null)
     .then((data) => data && data.ticket)

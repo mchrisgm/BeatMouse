@@ -8,6 +8,8 @@ const asyncHandler = require('express-async-handler');
 const mime = require('mime');
 const { createAuth } = require('./auth');
 const { createRuns } = require('./runs');
+const { validModifiers } = require('../Public/scripts/scoring.js');
+const { CONFIG } = require('../Public/scripts/config.js');
 const { createBeatsage } = require('./beatsage');
 const { isSafeSongPath, isUploadableFile } = require('./names');
 
@@ -111,9 +113,10 @@ function createApp({ catalog, scores, likes, users, dbx, oauth, google, apple, b
   }));
 
   app.post('/api/runs', limiter(1, 20), auth.requireUser, express.json({ limit: '1kb' }), songsReady, asyncHandler(async (req, res) => {
-    const { song, difficulty } = req.body || {};
+    const { song, difficulty, modifiers = [] } = req.body || {};
     if (typeof song !== 'string' || typeof difficulty !== 'string') return res.status(400).json({ error: 'song and difficulty are required' });
-    const ticket = await runs.start(req.user, song, difficulty);
+    if (!validModifiers(modifiers, CONFIG)) return res.status(400).json({ error: 'Unknown or conflicting modifiers' });
+    const ticket = await runs.start(req.user, song, difficulty, modifiers);
     if (!ticket) return res.status(400).json({ error: 'Unknown song or difficulty' });
     res.json({ ticket });
   }));

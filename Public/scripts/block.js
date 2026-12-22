@@ -35,7 +35,7 @@ class Block {
     this.missed = false;
     this.score = 0;
 
-    this.heading = noteHeading(this.cutDirection, angle);
+    this.heading = modifiedHeading(noteHeading(this.cutDirection, angle), runModifiers);
     // The arrow mesh points up at rotation 0, and rotateZ turns it clockwise on screen.
     this.rotation = this.heading == null ? 0 : this.heading + Math.PI / 2;
   }
@@ -58,6 +58,13 @@ class Block {
     // Past the beat line notes fade out before they reach the camera, instead of filling the screen.
     const fade = Math.min(1, Math.max(0, (BEAT_Z + HIT_LATE + 40 - this.pos.z) / 80));
     if (fade <= 0) return;
+    const ghost = runModifiers.includes('ghost');
+    let mark = 1; // how visible the arrow or dot is
+    if (this.type != 3) {
+      if (ghost && pass == 0) return;
+      if (ghost || runModifiers.includes('vanish')) mark = Math.min(1, (BEAT_Z - this.pos.z - CONFIG.arrowFadeEnd) / (CONFIG.arrowFadeStart - CONFIG.arrowFadeEnd));
+      if (pass > 0 && mark <= 0) return;
+    }
 
     push();
     translate(this.pos.x, this.pos.y, this.pos.z);
@@ -78,7 +85,7 @@ class Block {
       rotateZ(this.rotation);
       // Chain links are flat slivers.
       if (this.link) scale(s, s * 0.4, s); else scale(s);
-      const dot = this.cutDirection == 8;
+      const dot = this.heading == null;
       if (pass == 0) {
         drawMesh(cubeMesh, this.rgb, { candy: true });
       } else if (pass == 1) {
@@ -86,15 +93,15 @@ class Block {
         // The glow rings add up, brightest next to the arrow and fading outwards.
         translate(0, 0, 1.01);
         blendMode(ADD);
-        const glow = scaled(mixColor(this.rgb, [255, 255, 255], 0.5), 0.17);
+        const glow = scaled(mixColor(this.rgb, [255, 255, 255], 0.5), 0.17 * mark);
         drawMesh(dot ? dotGlowMesh : arrowGlowMesh, glow, { emissive: 1, fog: 0.7 });
         blendMode(BLEND);
       } else if (pass == 2) {
         translate(0, 0, 1.03);
-        drawMesh(dot ? dotOutlineMesh : arrowOutlineMesh, [110, 110, 118], { emissive: 1, fog: 0.7 });
+        drawMesh(dot ? dotOutlineMesh : arrowOutlineMesh, [110, 110, 118], { emissive: 1, alpha: mark, fog: 0.7 });
       } else {
         translate(0, 0, 1.045);
-        drawMesh(dot ? dotMesh : arrowMesh, [255, 255, 255], { emissive: 1, fog: 0.7 });
+        drawMesh(dot ? dotMesh : arrowMesh, [255, 255, 255], { emissive: 1, alpha: mark, fog: 0.7 });
       }
     }
     pop();
@@ -109,8 +116,8 @@ class Block {
         v.x = v.x + width / 2;
         v.y = v.y + height / 2;
 
-        // The hitbox is the cube grown by CONFIG.hitboxScale, measured on screen at the note's depth.
-        const half = (this.size / 2) * (this.type == 3 ? CONFIG.bombHitboxScale : CONFIG.hitboxScale);
+        // The hitbox is the cube grown by hitboxScale, measured on screen at the note's depth.
+        const half = (this.size / 2) * (this.type == 3 ? CONFIG.bombHitboxScale : runConfig.hitboxScale);
         let edge = screenPosition(createVector(this.pos.x + half, this.pos.y + half, this.pos.z));
         edge.x = edge.x + width / 2;
         edge.y = edge.y + height / 2;
@@ -134,9 +141,9 @@ class Block {
             buzz(true);
           } else {
             // Judged by scoring.js, as the server will judge it from the run log.
-            const cut = roundCut({ t: songTime(), u: (mx - v.x) / projectionSizeX * CONFIG.hitboxScale,
-              v: (my - v.y) / projectionSizeY * CONFIG.hitboxScale, heading: h.heading(), speed: h.mag() });
-            const points = judgeCut({ t: this.time, heading: this.heading, link: this.link }, cut, CONFIG);
+            const cut = roundCut({ t: songTime(), u: (mx - v.x) / projectionSizeX * runConfig.hitboxScale,
+              v: (my - v.y) / projectionSizeY * runConfig.hitboxScale, heading: h.heading(), speed: h.mag() });
+            const points = judgeCut({ t: this.time, heading: this.heading, link: this.link }, cut, runConfig);
             if (points != null) {
               this.hit = true;
               this.cut = cut;
@@ -147,7 +154,7 @@ class Block {
           }
         }
 
-        if (this.type != 3 && this.hit) {
+        if (this.type != 3 && this.hit && options.score_Popups.value) {
           const [r, g, b] = this.color.levels;
           showPopup(this.score, v.x, v.y, `rgb(${r}, ${g}, ${b})`, false);
         }

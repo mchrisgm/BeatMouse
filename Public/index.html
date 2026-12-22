@@ -85,7 +85,21 @@
               </div>
             </details>
             <details class="setting-group">
+              <summary>Gameplay</summary>
+              <div id="modifiers"></div>
+            </details>
+            <details class="setting-group">
               <summary>Visual</summary>
+              <label class="setting setting-check">
+                <span class="setting-row"><span>Light show</span><input type="checkbox" id="light-show"></span>
+                <span class="setting-hint">Off keeps the lights steady, with no flashing.</span>
+              </label>
+              <label class="setting setting-check">
+                <span class="setting-row"><span>Score popups</span><input type="checkbox" id="score-popups"></span>
+              </label>
+              <label class="setting setting-check">
+                <span class="setting-row"><span>Sparks and debris</span><input type="checkbox" id="cut-effects"></span>
+              </label>
               <label class="setting">
                 <span class="setting-row"><span>Camera distance</span><output id="camera-distance-value" for="camera-distance"></output></span>
                 <input type="range" id="camera-distance" min="0" max="100">
@@ -97,6 +111,12 @@
             </details>
             <details class="setting-group">
               <summary>Misc</summary>
+              <label class="setting setting-check">
+                <span class="setting-row"><span>Vibration</span><input type="checkbox" id="vibration"></span>
+              </label>
+              <label class="setting setting-check">
+                <span class="setting-row"><span>Show FPS</span><input type="checkbox" id="show-fps"></span>
+              </label>
               <label class="setting setting-check app-only" hidden>
                 <span class="setting-row"><span>Daily challenge reminder (6 PM)</span><input type="checkbox" id="daily-reminder"></span>
               </label>
@@ -136,6 +156,7 @@
               </div>
               <div id="difficulty-list" class="difficulties" role="group" aria-label="Difficulty"></div>
               <button id="play-button" class="btn btn-primary btn-lg btn-block">Play</button>
+              <p id="score-multiplier" class="status score-multiplier" hidden></p>
               <p id="song-status" class="status"></p>
             </div>
           </section>

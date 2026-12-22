@@ -63,6 +63,8 @@ async function preload() {
   prld = true;
 }
 
+const FPS_IN_URL = new URLSearchParams(location.search).has('fps');
+
 function setup() {
   document.oncontextmenu = function() {
     return false;
@@ -74,7 +76,6 @@ function setup() {
   initRenderer();
 
   fpsCounter = document.getElementById('fps');
-  fpsCounter.hidden = !new URLSearchParams(location.search).has('fps');
   resizeTrail();
   initUi();
   initTouchControls();
@@ -85,6 +86,7 @@ function draw() {
   background(sceneBackground());
   player_movement();
 
+  fpsCounter.hidden = !options.show_Fps.value && !FPS_IN_URL;
   if (frameCount % 30 == 0 && !fpsCounter.hidden) fpsCounter.textContent = Math.round(frameRate());
 
   drawEnvironment();

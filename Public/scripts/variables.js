@@ -19,6 +19,12 @@ const default_options = {
   slice_Volume: {mode:'slider',value:10,min:0,max:100,},
   bluetooth: {mode:'toggle',value:false},
   song_Timing: {mode:'slider',value:0,min:-500,max:500,}, // ms, + when the sound is late
+  modifiers: {mode:'list',value:[]}, // names from CONFIG.scoreMultipliers
+  light_Show: {mode:'toggle',value:true},
+  score_Popups: {mode:'toggle',value:true},
+  cut_Effects: {mode:'toggle',value:true},
+  vibration: {mode:'toggle',value:true},
+  show_Fps: {mode:'toggle',value:false},
   camera_Distance: {mode:'slider',value:50,min:0,max:100,},
   stage: {mode:'select',value:'auto'},
 }
@@ -54,7 +60,7 @@ const UNITS_PER_METRE = CONFIG.unitsPerMetre;
 // World units per second, from the map's NJS (level.js generateNotes).
 let noteSpeed = 2000;
 // How far before the beat line notes appear: far down the track, where walls appear too (obstacle.js isVisible).
-const noteAhead = CONFIG.noteAhead;
+let noteAhead = CONFIG.noteAhead;
 // z where a note sits exactly on its beat (the beat line), and how far before and after it a cut counts.
 // The camera sits cameraDistance() behind it (script.js). The window is set in seconds, so it is the same at any note speed.
 const BEAT_Z = CONFIG.beatZ;
@@ -83,6 +89,10 @@ let bpm;
 let sp = false;
 let combo = 0;
 let score = 0;
+let rawScore = 0; // before the modifiers' multiplier
+// The modifiers this run started with, and CONFIG as they change it.
+let runModifiers = [];
+let runConfig = CONFIG;
 let hit;
 let noteCount;
 let runEvents = [];

@@ -197,6 +197,6 @@ async function loadAudio(sng) {
   songDuration = song_audio.duration();
   song_audio.setVolume(options.song_Volume.value / 100);
   // Heard late, the last notes are still playable after the audio clock ends.
-  song_audio.tail = () => Math.max(0, soundDelay() + HIT_LATE_SECONDS + 0.05);
+  song_audio.tail = () => Math.max(0, soundDelay() * song_audio.rate + HIT_LATE_SECONDS + 0.05);
   song_audio.onended(stopMusic);
 }

@@ -50,9 +50,9 @@ The **Beat Sage** tile maps a player's own audio file with [Beat Sage](https://b
 
 ## Leaderboards
 
-Logged-in players' best score per song and difficulty is saved in the database, and the top five show on the Leaderboard panel. The browser never reports a score: when a song starts it gets a signed run ticket, and at the end it sends a log of each note's result. The server replays the log against its own copy of the map (every note once, real note times, combo rules) and judges each cut again with its own `config.js` (timing window, hitbox, cut angle, points) and works the score out itself; a run that ends sooner than the song is rejected. Admins can list and delete entries with `/api/admin/scores`.
+Logged-in players' best score per song and difficulty is saved in the database, and the top five show on the Leaderboard panel. The browser never reports a score: when a song starts it gets a signed run ticket, and at the end it sends a log of each note's result. The server replays the log against its own copy of the map (every note once, real note times, combo rules) and judges each cut again with its own `config.js` (timing window, hitbox, cut angle, points) and works the score out itself; a run that ends sooner than the song is rejected. Gameplay modifiers (Settings > Gameplay) are signed into the ticket, and the server applies their score multiplier and rules; the numbers are in `config.js`. Admins can list and delete entries with `/api/admin/scores`.
 
-Logged-in players' settings are saved to their account too, so they follow them to every device. They are stored one row per setting (`settings`: user_id, setting, value), so new settings need no server or schema change.
+Logged-in players' settings are saved to their account too, so they follow them to every device (except Bluetooth mode and Song timing, which depend on the device's speakers or headphones). They are stored one row per setting (`settings`: user_id, setting, value), so new settings need no server or schema change.
 
 On its first start with `DATABASE_URL` set, the server copies the old `_beatmouse/scores.json`, `likes.json` and `users.json` from Dropbox into the database once. The files are left in Dropbox as a backup.
 

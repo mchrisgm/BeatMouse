@@ -17,7 +17,7 @@ function fakeAudio() {
     destination: {},
     createGain: () => ({ gain: { value: 1 }, connect() {} }),
     createBufferSource: () => {
-      const source = { connect() {}, start(when, offset) { source.startedWith = offset; }, stop() { source.stopped = true; } };
+      const source = { playbackRate: {}, connect() {}, start(when, offset) { source.startedWith = offset; }, stop() { source.stopped = true; } };
       ctx.sources.push(source);
       return source;
     },
@@ -82,10 +82,25 @@ test('the clock runs on after the last sample until late sound has been heard', 
   assert.equal(ended, 1);
 });
 
+test('a sped-up track counts song seconds and resumes in place', () => {
+  const audio = fakeAudio();
+  const { Track } = load('sound.js', { window: { AudioContext: function () { return audio; } } }, 'Track');
+  const track = new Track({ duration: 100 });
+  track.rate = 1.2;
+  track.play();
+  audio.currentTime = 10;
+  assert.equal(track.time(), 12);
+  track.pause();
+  track.play();
+  assert.equal(audio.sources[1].startedWith, 12);
+  audio.currentTime = 20;
+  assert.ok(Math.abs(track.time() - 24) < 1e-9);
+});
+
 test('Bluetooth mode is a minimum delay and song timing adds to it', () => {
   const audioCtx = { outputLatency: 0.02 };
   const options = { bluetooth: { value: false }, song_Timing: { value: 0 } };
-  const { songTime } = load('level.js', { audioCtx, options, CONFIG: { bluetoothSeconds: 0.2 }, song_audio: { time: () => 10 } }, 'songTime');
+  const { songTime } = load('level.js', { audioCtx, options, CONFIG: { bluetoothSeconds: 0.2 }, song_audio: { time: () => 10, rate: 1 } }, 'songTime');
   const near = (v) => assert.ok(Math.abs(songTime() - v) < 1e-9, songTime() + ' vs ' + v);
   near(9.98);
   options.bluetooth.value = true;

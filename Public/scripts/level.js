@@ -32,22 +32,26 @@ function generateNotes() {
   HIT_EARLY = HIT_EARLY_SECONDS * noteSpeed;
   HIT_LATE = HIT_LATE_SECONDS * noteSpeed;
 
+  noteAhead = runConfig.noteAhead;
+  const mirror = runModifiers.includes('mirror');
+  const lane = (x) => (mirror ? 3 - gridPos(x) : x);
+
   beats = [];
   obstacles = [];
   runEvents = [];
   const notes = scoringNotes(mapData, seconds);
   noteCount = notes.length;
-  for (const n of notes) beats.push(new Block(n.t, n.x, n.y, n.c, n.d, n.a, n.link));
-  for (const n of mapData.bombs) beats.push(new Block(seconds(n.b), n.x, n.y, 3, 8, 0));
+  for (const n of notes) beats.push(new Block(n.t, lane(n.x), n.y, n.c, n.d, n.a, n.link));
+  if (!runModifiers.includes('noBombs')) for (const n of mapData.bombs) beats.push(new Block(seconds(n.b), lane(n.x), n.y, 3, 8, 0));
   beats.sort((a, b) => a.time - b.time);
   // Light events play in song seconds, so they follow BPM changes like the notes do.
   const lights = parseLightEvents(beatmap).concat(mapData.lightshow ? parseLightEvents(mapData.lightshow) : []);
   lightShow = new LightShow(lights.map((e) => ({ ...e, t: seconds(e.t) })).sort((a, b) => a.t - b.t));
   firstActive = 0;
 
-  for (const w of mapData.obstacles) {
+  for (const w of runModifiers.includes('noWalls') ? [] : mapData.obstacles) {
     const start = seconds(w.b);
-    const o = new Obstacle(start, seconds(w.b + w.d) - start, w.x, w.y, w.w, w.h);
+    const o = new Obstacle(start, seconds(w.b + w.d) - start, mirror ? 4 - gridPos(w.x) - w.w : w.x, w.y, w.w, w.h);
     if (o.length > 0 && o.width > 0 && o.h > 0) obstacles.push(o);
   }
 }
@@ -55,7 +59,7 @@ function generateNotes() {
 function resetStats() {
   combo = 0;
   hit = 0;
-  score = 0;
+  score = rawScore = 0;
   intro = true;
   intro_time = 0;
   comboMulti = 0;
@@ -63,12 +67,13 @@ function resetStats() {
   song_audio.setVolume(options.song_Volume.value / 100);
 }
 
-function stopMusic() {
+// failed: One life ended the run early, so it doesn't count as clearing the song.
+function stopMusic(failed = false) {
   song_audio.stop();
   sp = false;
   canvasState = ENDSCREEN;
   submitScore();
-  reportRun({ score, hit, notes: noteCount });
+  if (!failed) reportRun({ score, hit, notes: noteCount });
 }
 
 // How long after the audio clock the player hears the song: the output latency plus the Song timing setting.
@@ -80,7 +85,7 @@ function soundDelay() {
 
 // Where the song is in what the player hears, so notes are placed against the delayed sound. Below 0 until the sound arrives.
 function songTime() {
-  return song_audio ? song_audio.time() - soundDelay() : 0;
+  return song_audio ? song_audio.time() - soundDelay() * song_audio.rate : 0;
 }
 
 // The run log the server replays to check a score, one entry per note in the order they happened:
@@ -113,13 +118,15 @@ function displayMap() {
     if (block.missed) {
       combo = 0;
       logRun(block.type == 3 ? songTime() : block.time, block.type == 3 ? RUN_BREAK : RUN_MISS);
+      if (block.type != 3 && runModifiers.includes('oneLife')) return stopMusic(true);
       continue;
     }
     if (block.hit && block.type != 3) logRun(block.time, block.score, block.cut);
     if (block.score > 0) {
       combo += 1;
       hit += 1;
-      score = Math.floor(score + block.score * Math.min(combo, 8));
+      rawScore += block.score * Math.min(combo, 8);
+      score = Math.floor(rawScore * scoreMultiplier(runModifiers, CONFIG));
     }
   }
 
@@ -143,13 +150,16 @@ function displayMap() {
 
 async function startMap() {
   if (downloadingSong) return;
-  runTicket = customSong || !loggedIn || !selected_Song ? null : requestRunTicket(selected_Song.name, selected_difficulty);
+  runModifiers = [...options.modifiers.value];
+  runConfig = modifiedConfig(runModifiers, CONFIG);
+  runTicket = customSong || !loggedIn || !selected_Song ? null : requestRunTicket(selected_Song.name, selected_difficulty, runModifiers);
   try {
     await loadAudio(selected_Song);
   } catch (e) {
     console.error("Could not load the song audio", e);
     return;
   }
+  song_audio.rate = songSpeed(runModifiers, CONFIG);
   resetStats();
   setEnvironmentSettings();
   generateNotes();
