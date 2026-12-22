@@ -76,11 +76,10 @@ function stopMusic(failed = false) {
   if (!failed) reportRun({ score, hit, notes: noteCount });
 }
 
-// How long after the audio clock the player hears the song: the output latency plus the Song timing setting.
-// Many browsers don't report a Bluetooth delay, so Bluetooth mode sets a minimum (never added to a reported one).
+// How long after the audio clock the player hears the song: the output latency plus the Bluetooth mode and Song timing settings.
 function soundDelay() {
   const latency = audioCtx.outputLatency || audioCtx.baseLatency || 0;
-  return Math.max(latency, options.bluetooth.value ? CONFIG.bluetoothSeconds : 0) + options.song_Timing.value / 1000;
+  return latency + (options.bluetooth.value ? CONFIG.bluetoothSeconds : 0) + options.song_Timing.value / 1000;
 }
 
 // Where the song is in what the player hears, so notes are placed against the delayed sound. Below 0 until the sound arrives.

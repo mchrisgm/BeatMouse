@@ -11,7 +11,7 @@ const CONFIG = {
   // Timing: how long before and after its beat a note can be cut, in seconds
   hitEarlySeconds: 0.15,
   hitLateSeconds: 0.25,
-  bluetoothSeconds: 0.2,    // the least sound delay Bluetooth mode assumes
+  bluetoothSeconds: -0.2,   // what Bluetooth mode adds to the sound delay; below 0 the notes come earlier
 
   // Track
   beatZ: 600,               // where a note sits exactly on its beat (the glowing beat line)
