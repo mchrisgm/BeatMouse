@@ -37,6 +37,7 @@ const CONFIG = {
   // Distance behind the beat line = cameraNear + cameraStep * the Settings slider (0-100)
   cameraNear: 305,
   cameraStep: 3,
+  joystickReturnSeconds: 0.4, // how long the player takes to ease back after letting go of the joystick
 };
 
 // The server reads this file too, to judge cuts with the real numbers.
