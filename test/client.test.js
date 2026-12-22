@@ -97,18 +97,16 @@ test('a sped-up track counts song seconds and resumes in place', () => {
   assert.ok(Math.abs(track.time() - 24) < 1e-9);
 });
 
-test('Bluetooth mode is a minimum delay and song timing adds to it', () => {
+test('Bluetooth mode moves the notes 200 ms earlier and song timing adds to it', () => {
   const audioCtx = { outputLatency: 0.02 };
   const options = { bluetooth: { value: false }, song_Timing: { value: 0 } };
-  const { songTime } = load('level.js', { audioCtx, options, CONFIG: { bluetoothSeconds: 0.2 }, song_audio: { time: () => 10, rate: 1 } }, 'songTime');
+  const { songTime } = load('level.js', { audioCtx, options, CONFIG: { bluetoothSeconds: -0.2 }, song_audio: { time: () => 10, rate: 1 } }, 'songTime');
   const near = (v) => assert.ok(Math.abs(songTime() - v) < 1e-9, songTime() + ' vs ' + v);
   near(9.98);
   options.bluetooth.value = true;
-  near(9.8);
+  near(10.18);
   options.song_Timing.value = -50;
-  near(9.85);
-  audioCtx.outputLatency = 0.3; // already reported by the browser: not added twice
-  near(9.75);
+  near(10.23);
 });
 
 test('a fast swipe across a note still hits it', () => {
