@@ -27,14 +27,17 @@ after(() => db && db.close());
 
 test('first boot copies the old JSON files in, once', opts, async () => {
   await db.ready();
-  assert.deepEqual(await db.scores.top('Album/Song', 'Expert'), [{ name: 'Ann', score: 900, hit: 9, notes: 10, at: '2026-01-01T00:00:00.000Z' }]);
+  assert.deepEqual(await db.scores.top('Album/Song', 'Expert'), [], 'scores from before the 115-point cuts are cleared');
+  await db.scores.submit({ song: 'Kept', difficulty: 'Easy', user: { id: '1', name: 'Ann' }, score: 5, max: 10, hit: 1, notes: 1 });
   assert.deepEqual(await db.likes.list('1'), ['Album/Song']);
   assert.deepEqual(await db.users.get('1'), { id: '1', name: 'Ann', avatar: null });
   assert.equal(await db.users.isRevoked('9', 50), true);
   // A second server copy starting later does not import again.
   const again = openDatabase({ url, dbx: { filesDownload() { throw new Error('should not read'); } }, dir: '/bm', log: quiet });
   await again.ready();
+  assert.deepEqual((await again.scores.top('Kept', 'Easy')).map((e) => e.score), [5], 'later starts keep new scores');
   await again.close();
+  assert.equal(await db.scores.remove('Kept', 'Easy', '1'), true);
 });
 
 test('racing score saves keep the best, and boards rank by score', opts, async () => {

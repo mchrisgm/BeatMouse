@@ -376,8 +376,8 @@ test('songs sort by length and tempo with unknown ones last, and filter by diffi
   assert.equal(order('fastest'), 'abc', 'no tempo known: A to Z');
   assert.deepEqual(list.map((s) => matchesFilter(s, 'Expert')), [false, false, true]);
   assert.ok(matchesFilter(list[1], 'unplayed'));
-  const stats = profileStats({ a: { Hard: { score: 10, hit: 4, notes: 4 }, Easy: { score: 5, hit: 3, notes: 4 } }, b: { Easy: { score: 1, hit: 0, notes: 0 }, Hard: { score: 95, max: 100, hit: 3, notes: 4 }, Expert: { score: 60, max: 100, hit: 4, notes: 4 } } });
-  assert.deepEqual([stats.songs, stats.score, stats.fullCombos, stats.sGrades], [2, 171, 2, 2], 'old runs are graded by notes hit, new ones by score');
+  const stats = profileStats({ a: { Hard: { score: 10, max: 10, hit: 4, notes: 4 }, Easy: { score: 5, max: 10, hit: 3, notes: 4 } }, b: { Easy: { score: 1, max: 100, hit: 0, notes: 4 }, Hard: { score: 95, max: 100, hit: 3, notes: 4 }, Expert: { score: 60, max: 100, hit: 4, notes: 4 } } });
+  assert.deepEqual([stats.songs, stats.score, stats.fullCombos, stats.sGrades], [2, 171, 2, 2]);
   assert.equal(stats.achievements.map((a) => a[2]).join(), 'true,true,true,false');
 });
 

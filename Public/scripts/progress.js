@@ -1,7 +1,8 @@
 // The player's best runs: shown on the song list and difficulty buttons, and added up in the profile.
 // Logged-in players' bests come from the server. Guests' bests, and those on Beat Sage maps, stay in this browser.
 
-const LOCAL_BESTS_KEY = 'bestRuns';
+// These keys end in 115 because scores saved before cuts were worth 115 points are on another scale and don't count.
+const LOCAL_BESTS_KEY = 'bestRuns115';
 let bests = {}; // song name -> { difficulty: { score, hit, notes, max } }; max is a perfect run's score
 
 const localBests = () => JSON.parse(localStorage.getItem(LOCAL_BESTS_KEY) || '{}');
@@ -22,6 +23,7 @@ function rankedSong() {
 }
 
 async function loadBests() {
+  for (const old of ['bestRuns', 'guestRuns', 'endlessBest']) localStorage.removeItem(old);
   const local = localBests();
   bests = loggedIn ? Object.fromEntries(Object.entries(local).filter(([name]) => isLocalSong(name))) : local;
   if (!loggedIn) return;
@@ -46,7 +48,7 @@ function recordBest(song, difficulty, run) {
 
 // ---- guests' runs: kept with their server tickets, and sent to the leaderboard once the player logs in ----
 
-const GUEST_RUNS_KEY = 'guestRuns';
+const GUEST_RUNS_KEY = 'guestRuns115';
 const MAX_GUEST_RUNS = 10; // as many as the server takes in a minute
 const guestRuns = () => JSON.parse(localStorage.getItem(GUEST_RUNS_KEY) || '[]');
 
@@ -72,9 +74,7 @@ async function sendGuestRuns() {
   else localStorage.removeItem(GUEST_RUNS_KEY);
 }
 
-// Runs from before max was saved keep the grade they got then, for the share of notes hit.
-const oldGrade = (share) => share >= 0.95 ? 'S' : share >= 0.85 ? 'A' : share >= 0.7 ? 'B' : share >= 0.5 ? 'C' : 'D';
-const runGrade = (run) => run.max ? gradeFor(accuracyOf(run.score, run.max)) : oldGrade(run.notes ? run.hit / run.notes : 0);
+const runGrade = (run) => gradeFor(accuracyOf(run.score, run.max));
 const isFullCombo = (run) => run.notes > 0 && run.hit == run.notes;
 
 // The highest-scoring run on any difficulty, or null when the song was never cleared.

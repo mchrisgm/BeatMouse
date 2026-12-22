@@ -523,7 +523,7 @@ test('sends security headers', async () => {
 
 test('a failed scores read is a 503 and never overwrites the saved file', async () => {
   const flaky = fakeDropbox();
-  flaky.files.set('/_beatmouse/scores.json', JSON.stringify({ 'Lone_Digger/Expert': [{ id: '9', name: 'Old', score: 5, hit: 1, notes: 1 }] }));
+  flaky.files.set('/_beatmouse/scores.json', JSON.stringify({ 'Lone_Digger/Expert': [{ id: '9', name: 'Old', score: 5, max: 9, hit: 1, notes: 1 }, { id: '8', name: 'Before 115', score: 900, hit: 1, notes: 1 }] }));
   const realDownload = flaky.filesDownload;
   let down = true;
   flaky.filesDownload = async (args) => {
@@ -696,7 +696,7 @@ test('browser errors are grouped, for admins only', async () => {
 });
 
 test('players get their own rank and their best runs', async () => {
-  for (let i = 0; i < 12; i++) await scores.submit({ song: 'Album/Lone', difficulty: 'Expert', user: { id: `p${i}`, name: `P${i}` }, score: 1000 - i, hit: 1, notes: 2 });
+  for (let i = 0; i < 12; i++) await scores.submit({ song: 'Album/Lone', difficulty: 'Expert', user: { id: `p${i}`, name: `P${i}` }, score: 1000 - i, max: 1000, hit: 1, notes: 2 });
   const board = async (cookie) => (await fetch(`${base}/api/scores?song=Album%2FLone&difficulty=Expert`, { headers: cookie ? { cookie } : {} })).json();
   assert.equal((await board()).me, null);
   assert.equal((await board(cookieFor('nobody'))).me, null);
@@ -705,7 +705,7 @@ test('players get their own rank and their best runs', async () => {
   assert.deepEqual(mine.me, { rank: 12, score: 989 });
   assert.equal((await fetch(`${base}/api/me/scores`)).status, 401);
   const res = await fetch(`${base}/api/me/scores`, { headers: { cookie: cookieFor('p11') } });
-  assert.deepEqual(await res.json(), { scores: [{ song: 'Album/Lone', difficulty: 'Expert', score: 989, max: null, hit: 1, notes: 2 }] });
+  assert.deepEqual(await res.json(), { scores: [{ song: 'Album/Lone', difficulty: 'Expert', score: 989, max: 1000, hit: 1, notes: 2 }] });
 });
 
 test('BeatSaver runs are checked against the map BeatSaver has', async () => {

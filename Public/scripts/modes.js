@@ -2,7 +2,7 @@
 
 // ---- endless: songs back to back on one energy bar, until it runs out ----
 
-const ENDLESS_BEST_KEY = 'endlessBest';
+const ENDLESS_BEST_KEY = 'endlessBest115';
 let endless = null; // the run going on: { difficulty, songs, queue, cleared, totals, picked, title }
 let betweenSongs = false; // true while the next song loads
 
