@@ -56,6 +56,8 @@ Logged-in players' settings are saved to their account too, so they follow them 
 
 On its first start with `DATABASE_URL` set, the server copies the old `_beatmouse/scores.json`, `likes.json` and `users.json` from Dropbox into the database once. The files are left in Dropbox as a backup.
 
+The server creates its tables itself at startup, so `.replit` turns off Replit's own migrations (`replitManagedMigrations = false`). Leave it off: otherwise every publish makes production match the empty development database and drops the tables.
+
 Liked songs (the heart on each song row, BeatSaver maps included) are saved per account in the database; guests keep theirs in the browser, and they move to the account on first login.
 
 ## API

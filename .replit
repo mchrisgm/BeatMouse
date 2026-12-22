@@ -113,3 +113,8 @@ externalPort = 80
 deploymentTarget = "autoscale"
 build = ["npm", "ci", "--omit=dev"]
 run = ["npm", "start"]
+
+# The server creates its own tables (server/db.js). Without this, Publish makes production match the
+# empty development database, which drops every table.
+[deployment.database]
+replitManagedMigrations = false
