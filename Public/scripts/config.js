@@ -37,7 +37,7 @@ const CONFIG = {
   // Distance behind the beat line = cameraNear + cameraStep * the Settings slider (0-100)
   cameraNear: 305,
   cameraStep: 3,
-  joystickSpeed: 300,         // how fast the held joystick moves the player, in units a second (the edge is 50 away)
+  joystickSpeed: 360,         // how fast the held joystick moves the player, in units a second (the edge is 50 away)
   joystickReturnSeconds: 0.4, // how long the player takes to ease back after letting go of the joystick
 };
 
