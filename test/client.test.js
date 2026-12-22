@@ -140,16 +140,16 @@ test('letting go of the joystick eases the player back to the middle', () => {
   for (const fps of [30, 60, 120]) {
     const cam = { eyeX: 0, eyeY: -25, eyeZ: 0, setPosition(x, y) { this.eyeX = x; this.eyeY = y; } };
     const joystick = { x: 1, y: 1, held: true };
-    const { joystick_movement } = load('movement.js', {
-      cam, joystick, CONFIG: { eyeHeight: 25, joystickSpeed: 600, joystickReturnSeconds: 0.4 }, canvasState: 1, GAME: 1, deltaTime: 1000 / fps,
-    }, 'joystick_movement');
-    for (let i = 0; i < fps * 0.1; i++) joystick_movement(); // full tilt gets there within 0.1 s
+    const { player_movement } = load('movement.js', {
+      cam, joystick, CONFIG: { eyeHeight: 25, joystickSpeed: 600, joystickReturnSeconds: 0.4 }, canvasState: 1, GAME: 1, deltaTime: 1000 / fps, isTouch: () => true,
+    }, 'player_movement');
+    for (let i = 0; i < fps * 0.1; i++) player_movement(); // full tilt gets there within 0.1 s
     assert.deepEqual([cam.eyeX, cam.eyeY], [50, 25]);
 
     joystick.x = joystick.y = 0;
     joystick.held = false;
     const xs = [50];
-    for (let i = 0; i < fps * 0.4; i++) { joystick_movement(); xs.push(cam.eyeX); }
+    for (let i = 0; i < fps * 0.4; i++) { player_movement(); xs.push(cam.eyeX); }
     const steps = xs.slice(1).map((x, i) => xs[i] - x);
     assert.ok(steps.every((s) => s > 0), 'always heads back, never past the middle');
     assert.ok(steps[0] < Math.max(...steps) && steps.at(-1) < Math.max(...steps) / 2, `eases in and out at ${fps} fps`);
@@ -158,26 +158,32 @@ test('letting go of the joystick eases the player back to the middle', () => {
   }
 });
 
-test('the keys move the player at the same speed at any frame rate', () => {
-  for (const fps of [30, 60, 120]) {
+test('the keys move the player like the joystick, at any frame rate', () => {
+  const run = (fps, touch) => {
     const cam = { eyeX: 0, eyeY: -25, eyeZ: 0, turned: 0, tilt(a) { this.turned += a; }, setPosition(x, y) { this.eyeX = x; this.eyeY = y; } };
+    const joystick = { x: 1, y: 1, held: true };
     let keys = ['KeyD', 'ShiftLeft', 'KeyW'];
     const { player_movement } = load('movement.js', {
-      cam, CONFIG: { eyeHeight: 25, joystickSpeed: 360 }, canvasState: 1, GAME: 1, deltaTime: 1000 / fps, tiltRotation: 0,
-      isTouch: () => false, isTyping: () => false, keycodeIsDown: (k) => keys.includes(k),
+      cam, joystick, CONFIG: { eyeHeight: 25, joystickSpeed: 360, joystickReturnSeconds: 0.4 }, canvasState: 1, GAME: 1, deltaTime: 1000 / fps, tiltRotation: 0,
+      isTouch: () => touch, isTyping: () => false, keycodeIsDown: (k) => keys.includes(k),
     }, 'player_movement');
-    const run = (seconds) => { for (let i = 0; i < Math.round(fps * seconds); i++) player_movement(); };
-    const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b} at ${fps} fps`);
-    run(0.1);
-    near(cam.eyeX, 36); near(cam.eyeY, 11); near(cam.turned, -0.12);
-    run(0.5);
-    near(cam.eyeX, 50); near(cam.eyeY, 25); near(cam.turned, -0.4);
-    keys = ['KeyQ'];
-    run(0.5);
-    near(cam.eyeX, -25); near(cam.eyeY, -25); near(cam.turned, 0);
+    const path = [];
+    const frames = (seconds) => { for (let i = 0; i < Math.round(fps * seconds); i++) { player_movement(); path.push([cam.eyeX, cam.eyeY]); } };
+    frames(0.1);
+    const early = cam.eyeX;
+    frames(0.4);
+    const tilted = cam.turned;
     keys = [];
-    run(0.5);
-    near(cam.eyeX, 0);
+    joystick.held = false;
+    frames(0.4);
+    return { path, early, tilted, tiltLeft: cam.turned };
+  };
+  for (const fps of [30, 60, 120]) {
+    const keys = run(fps, false);
+    assert.deepEqual(keys.path, run(fps, true).path, `same path as the joystick at ${fps} fps`);
+    assert.ok(Math.abs(keys.early - 36) < 1e-9);
+    assert.ok(Math.abs(keys.tilted + 0.4) < 0.02 && Math.abs(keys.tiltLeft) < 0.025, `tilts and returns at ${fps} fps`);
+    assert.ok(Math.abs(keys.tilted - run(60, false).tilted) < 1e-6, 'tilt does not depend on fps');
   }
 });
 

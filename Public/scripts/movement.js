@@ -1,5 +1,5 @@
-// Camera speed in units a second, so letting go carries on from the current motion.
-const joystickSpeed = { x: 0, y: 0 };
+// Camera speed in units a second (tilt in radians), so letting go carries on from the current motion.
+const moveSpeed = { x: 0, y: 0, tilt: 0 };
 
 // One frame of easing an offset back to 0 (a critically damped spring): starts gently, slows into place, same at any fps.
 function easeHome(offset, speed, dt) {
@@ -10,48 +10,47 @@ function easeHome(offset, speed, dt) {
   return [(offset + pull * dt) * fade, (v - rate * pull * dt) * fade]; // new offset and speed
 }
 
-// Moves the camera toward where the joystick points: left/right like A/D, down crouches like Shift, up rises.
-// Letting go eases it back to the middle.
-function joystick_movement() {
-  const dt = Math.min(deltaTime, 50) / 1000;
-  if (!dt) return;
-  const inGame = canvasState == GAME;
-  const oldX = cam.eyeX, oldY = cam.eyeY + CONFIG.eyeHeight;
-  let x, y;
-  if (inGame && joystick.held) {
-    x = stepToward(oldX, joystick.x * 50, CONFIG.joystickSpeed, dt);
-    y = stepToward(oldY, joystick.y * (joystick.y > 0 ? 50 : 25), CONFIG.joystickSpeed, dt);
-    joystickSpeed.x = (x - oldX) / dt;
-    joystickSpeed.y = (y - oldY) / dt;
-  } else {
-    [x, joystickSpeed.x] = easeHome(oldX, joystickSpeed.x, dt);
-    [y, joystickSpeed.y] = easeHome(oldY, joystickSpeed.y, dt);
-  }
-  cam.setPosition(x, y - CONFIG.eyeHeight, cam.eyeZ);
-}
-
 // Moves value toward target for one frame, at rate per second, so it is the same at any fps.
 const stepToward = (value, target, rate, dt) => value + Math.max(-rate * dt, Math.min(rate * dt, target - value));
 
-// Keys: A/D step aside, Q/E half as far, Shift crouches, W/S look up and down. Letting go moves back at the same speed.
-function keyboard_movement() {
-  const dt = Math.min(deltaTime, 50) / 1000;
-  const speed = CONFIG.joystickSpeed;
-  let x = cam.eyeX, y = cam.eyeY + CONFIG.eyeHeight;
-  if (!isTyping()) {
-    y = stepToward(y, keycodeIsDown('ShiftLeft') ? 50 : 0, speed, dt);
-    const tilt = stepToward(tiltRotation, keycodeIsDown('KeyW') ? -0.4 : keycodeIsDown('KeyS') ? 0.4 : 0, 1.2, dt);
-    cam.tilt(tilt - tiltRotation);
-    tiltRotation = tilt;
-  }
-  if (canvasState == GAME) {
-    const side = keycodeIsDown('KeyA') ? -50 : keycodeIsDown('KeyD') ? 50 : keycodeIsDown('KeyE') ? 25 : keycodeIsDown('KeyQ') ? -25 : 0;
-    x = stepToward(x, side, speed, dt);
-  }
+// Moves the camera toward x and y, offsets from the middle. null means nothing is held: ease back to the middle.
+function movePlayer(targetX, targetY, dt) {
+  const move = (axis, from, target) => {
+    if (target == null) {
+      [from, moveSpeed[axis]] = easeHome(from, moveSpeed[axis], dt);
+      return from;
+    }
+    const to = stepToward(from, target, CONFIG.joystickSpeed, dt);
+    moveSpeed[axis] = (to - from) / dt;
+    return to;
+  };
+  const x = move('x', cam.eyeX, targetX), y = move('y', cam.eyeY + CONFIG.eyeHeight, targetY);
   cam.setPosition(x, y - CONFIG.eyeHeight, cam.eyeZ);
 }
 
+// Left/right like A/D, down crouches like Shift, up rises.
+function joystick_movement(dt) {
+  if (canvasState == GAME && joystick.held) movePlayer(joystick.x * 50, joystick.y * (joystick.y > 0 ? 50 : 25), dt);
+  else movePlayer(null, null, dt);
+}
+
+// A/D step aside, Q/E half as far, Shift crouches, W/S look up and down.
+function keyboard_movement(dt) {
+  const held = (code) => !isTyping() && keycodeIsDown(code);
+  const side = canvasState != GAME ? null : held('KeyA') ? -50 : held('KeyD') ? 50 : held('KeyE') ? 25 : held('KeyQ') ? -25 : null;
+  movePlayer(side, held('ShiftLeft') ? 50 : null, dt);
+
+  // The view eases to its new angle the way the player eases back.
+  const target = held('KeyW') ? -0.4 : held('KeyS') ? 0.4 : 0;
+  const [offset, speed] = easeHome(tiltRotation - target, moveSpeed.tilt, dt);
+  moveSpeed.tilt = speed;
+  cam.tilt(target + offset - tiltRotation);
+  tiltRotation = target + offset;
+}
+
 function player_movement() {
-  if (isTouch()) joystick_movement();
-  else keyboard_movement();
+  const dt = Math.min(deltaTime, 50) / 1000;
+  if (!dt) return;
+  if (isTouch()) joystick_movement(dt);
+  else keyboard_movement(dt);
 }
