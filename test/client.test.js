@@ -143,7 +143,7 @@ test('letting go of the joystick eases the player back to the middle', () => {
     const cam = { eyeX: 0, eyeY: -25, eyeZ: 0, setPosition(x, y) { this.eyeX = x; this.eyeY = y; } };
     const joystick = { x: 1, y: 1, held: true };
     const { player_movement } = load('movement.js', {
-      cam, joystick, CONFIG: { eyeHeight: 25, joystickSpeed: 600, joystickReturnSeconds: 0.4 }, canvasState: 1, GAME: 1, deltaTime: 1000 / fps, isTouch: () => true, options: MOVE_OPTIONS,
+      cam, joystick, CONFIG: { eyeHeight: 25, sideStep: 50, joystickSpeed: 600, joystickReturnSeconds: 0.4 }, canvasState: 1, GAME: 1, deltaTime: 1000 / fps, isTouch: () => true, options: MOVE_OPTIONS,
     }, 'player_movement');
     for (let i = 0; i < fps * 0.1; i++) player_movement(); // full tilt gets there within 0.1 s
     assert.deepEqual([cam.eyeX, cam.eyeY], [50, 25]);
@@ -166,7 +166,7 @@ test('the keys move the player like the joystick, at any frame rate', () => {
     const joystick = { x: 1, y: 1, held: true };
     let keys = ['KeyD', 'ShiftLeft', 'KeyW'];
     const { player_movement } = load('movement.js', {
-      cam, joystick, CONFIG: { eyeHeight: 25, joystickSpeed: 360, joystickReturnSeconds: 0.4 }, canvasState: 1, GAME: 1, deltaTime: 1000 / fps, tiltRotation: 0, options: MOVE_OPTIONS,
+      cam, joystick, CONFIG: { eyeHeight: 25, sideStep: 50, joystickSpeed: 360, joystickReturnSeconds: 0.4 }, canvasState: 1, GAME: 1, deltaTime: 1000 / fps, tiltRotation: 0, options: MOVE_OPTIONS,
       isTouch: () => touch, isTyping: () => false, keycodeIsDown: (k) => keys.includes(k),
     }, 'player_movement');
     const path = [];
@@ -442,7 +442,7 @@ test('the tutorial waits at every lesson, block, bomb and wall until the player 
   assert.equal(at(4.8), null);
   assert.equal(at(5.75), 'wall');
   assert.equal(t.tutorialWaits(), true);
-  g.cam.eyeX = 50;
+  g.cam.eyeX = 90;
   assert.equal(at(6.5), 'wall');
   assert.equal(t.tutorialWaits(), false, 'the song plays on while the player stands aside');
   g.cam.eyeX = 20;
@@ -470,12 +470,13 @@ test('a wall hits the player standing in it, not the blade, and can be dodged', 
   };
   const middle = [1, 0, 2, 5], left3 = [0, 0, 3, 5], left2 = [0, 0, 2, 5], crouch = [0, 2, 4, 3];
   assert.ok(Math.abs(hitAt(middle, 0, 0) - 1.455) < 0.02, 'when it reaches the player, not the beat line');
-  assert.equal(hitAt(middle, 50, 0), null);
-  assert.equal(hitAt(middle, -50, 0), null);
+  assert.equal(hitAt(middle, CONFIG.sideStep, 0), null);
+  assert.equal(hitAt(middle, -CONFIG.sideStep, 0), null);
   assert.ok(hitAt(left3, 0, 0));
-  assert.equal(hitAt(left3, 50, 0), null);
+  assert.equal(hitAt(left3, CONFIG.sideStep, 0), null);
+  assert.ok(CONFIG.sideStep >= 75, 'a full step goes well past the side of a wall, at 55');
   assert.equal(hitAt(left2, 0, 0), null, 'a wall beside the player is harmless');
-  assert.ok(hitAt(left2, -50, 0), 'until they step into it');
+  assert.ok(hitAt(left2, -CONFIG.sideStep, 0), 'until they step into it');
   assert.ok(hitAt(crouch, 0, 0));
   assert.equal(hitAt(crouch, 0, 50), null, 'ducking clears it');
 });

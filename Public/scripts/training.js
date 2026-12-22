@@ -72,7 +72,7 @@ const TUTORIAL_LESSONS = [
 // (hitEarlySeconds); a bomb or wall can't be hit yet, so the player can move away safely.
 const WAIT_BEFORE = { note: 0.1, bomb: 0.25, wall: 0.3 };
 const BOMB_LOOK_SECONDS = 1; // the bomb's hint stays up at least this long, for a blade that is already clear of it
-const STEPPED_ASIDE = 42; // how far right the player has to be to clear the tutorial's wall; they can reach 50
+const STEPPED_ASIDE = 60; // how far right the player has to be to clear the tutorial's wall, which ends at 55; they can reach CONFIG.sideStep
 
 // The tutorial being played: { steps still to come, hold: the step the song is waiting on, or null }.
 let tutorial = null;
