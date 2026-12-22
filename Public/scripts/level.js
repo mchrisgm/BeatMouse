@@ -71,12 +71,16 @@ function stopMusic() {
   reportRun({ score, hit, notes: noteCount });
 }
 
-// Where the song is in what the player hears: the audio clock runs ahead of the speakers by the
-// output latency (large on phones and Bluetooth headphones), so notes are placed against the delayed sound.
-function songTime() {
-  if (!song_audio) return 0;
+// How long after the audio clock the player hears the song: the output latency plus the Song timing setting.
+// Many browsers don't report a Bluetooth delay, so Bluetooth mode sets a minimum (never added to a reported one).
+function soundDelay() {
   const latency = audioCtx.outputLatency || audioCtx.baseLatency || 0;
-  return Math.max(0, song_audio.time() - latency);
+  return Math.max(latency, options.bluetooth.value ? CONFIG.bluetoothSeconds : 0) + options.song_Timing.value / 1000;
+}
+
+// Where the song is in what the player hears, so notes are placed against the delayed sound. Below 0 until the sound arrives.
+function songTime() {
+  return song_audio ? song_audio.time() - soundDelay() : 0;
 }
 
 // The run log the server replays to check a score, one entry per note in the order they happened:

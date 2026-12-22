@@ -17,6 +17,8 @@ const default_options = {
   song_View: 'all', // 'all', 'liked', 'beatsaver' or 'album:<name>'
   song_Volume: {mode:'slider',value:20,min:0,max:100,},
   slice_Volume: {mode:'slider',value:10,min:0,max:100,},
+  bluetooth: {mode:'toggle',value:false},
+  song_Timing: {mode:'slider',value:0,min:-500,max:500,}, // ms, + when the sound is late
   camera_Distance: {mode:'slider',value:50,min:0,max:100,},
   stage: {mode:'select',value:'auto'},
 }

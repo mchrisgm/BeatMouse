@@ -56,6 +56,46 @@ test('a track keeps its place across pause and resume', () => {
   assert.equal(track.time(), 0);
 });
 
+test('the clock runs on after the last sample until late sound has been heard', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const audio = fakeAudio();
+  const { Track } = load('sound.js', { window: { AudioContext: function () { return audio; } }, setTimeout }, 'Track');
+  const track = new Track({ duration: 100 });
+  track.tail = () => 0.5;
+  let ended = 0;
+  track.onended(() => { ended++; });
+  track.play();
+  audio.currentTime = 100;
+  audio.sources[0].onended();
+  audio.currentTime = 100.3;
+  assert.equal(track.time(), 100.3);
+
+  track.pause(); // pausing in the tail calls off the pending end
+  audio.currentTime = 200;
+  t.mock.timers.tick(500);
+  assert.equal(ended, 0);
+  track.play();
+  assert.equal(audio.sources[1].startedWith, 100);
+  audio.sources[1].onended();
+  audio.currentTime = 200.3;
+  t.mock.timers.tick(201);
+  assert.equal(ended, 1);
+});
+
+test('Bluetooth mode is a minimum delay and song timing adds to it', () => {
+  const audioCtx = { outputLatency: 0.02 };
+  const options = { bluetooth: { value: false }, song_Timing: { value: 0 } };
+  const { songTime } = load('level.js', { audioCtx, options, CONFIG: { bluetoothSeconds: 0.2 }, song_audio: { time: () => 10 } }, 'songTime');
+  const near = (v) => assert.ok(Math.abs(songTime() - v) < 1e-9, songTime() + ' vs ' + v);
+  near(9.98);
+  options.bluetooth.value = true;
+  near(9.8);
+  options.song_Timing.value = -50;
+  near(9.85);
+  audioCtx.outputLatency = 0.3; // already reported by the browser: not added twice
+  near(9.75);
+});
+
 test('a fast swipe across a note still hits it', () => {
   const { swipePointInBox } = load('functions.js', { addEventListener() {} }, 'swipePointInBox');
   const swipe = (...args) => ({ ...swipePointInBox(...args) }); // copy out of the VM's realm

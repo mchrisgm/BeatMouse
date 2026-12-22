@@ -36,18 +36,31 @@ const formatScore = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 const displayName = (name) => name.replaceAll('_', ' ');
 
 function initUi() {
-  for (const [id, key] of [['song-volume', 'song_Volume'], ['slice-volume', 'slice_Volume'], ['camera-distance', 'camera_Distance']]) {
+  for (const [id, key] of [['song-volume', 'song_Volume'], ['slice-volume', 'slice_Volume'], ['camera-distance', 'camera_Distance'], ['song-timing', 'song_Timing']]) {
     const input = $(id);
+    const show = (v) => { $(id + '-value').textContent = key == 'song_Timing' ? `${v < 0 ? '−' : '+'}${Math.abs(v)} ms` : Math.round(v); };
     input.value = options[key].value;
-    $(id + '-value').textContent = Math.round(options[key].value);
+    show(options[key].value);
     input.addEventListener('input', () => {
       options[key].value = Number(input.value);
-      $(id + '-value').textContent = input.value;
+      show(options[key].value);
       if (key == 'song_Volume' && song_audio) song_audio.setVolume(options.song_Volume.value / 100);
       if (key == 'camera_Distance') cam.setPosition(cam.eyeX, cam.eyeY, BEAT_Z + cameraDistance());
       saveOptions();
     });
   }
+
+  for (const [id, step] of [['song-timing-down', 'stepDown'], ['song-timing-up', 'stepUp']]) {
+    $(id).addEventListener('click', () => {
+      $('song-timing')[step]();
+      $('song-timing').dispatchEvent(new Event('input'));
+    });
+  }
+  $('bluetooth-mode').checked = options.bluetooth.value;
+  $('bluetooth-mode').addEventListener('change', (e) => {
+    options.bluetooth.value = e.target.checked;
+    saveOptions();
+  });
 
   const stageSelect = $('stage-select');
   for (const s of STAGES) stageSelect.add(new Option(s.name, s.id));
@@ -507,7 +520,7 @@ function syncUi() {
       $('hud-multiplier').parentElement.dataset.level = v;
       if (v > 1) $('hud-multiplier').parentElement.animate([{ transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' });
     });
-    const progress = songDuration ? Math.min(1, songTime() / songDuration) : 0;
+    const progress = songDuration ? Math.max(0, Math.min(1, songTime() / songDuration)) : 0;
     setIfChanged('progress', Math.round(progress * 500), (v) => { $('hud-progress').style.transform = `scaleX(${v / 500})`; });
     setIfChanged('elapsed', formatTime(songDuration ? progress * songDuration : 0), (v) => { $('hud-elapsed').textContent = v; });
     setIfChanged('total', formatTime(songDuration || 0), (v) => { $('hud-total').textContent = v; });

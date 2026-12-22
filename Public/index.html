@@ -60,34 +60,56 @@
         <div class="panels">
           <section class="panel panel-settings" data-panel="settings" aria-labelledby="settings-title">
             <h2 id="settings-title" class="panel-title">Settings</h2>
-            <label class="setting">
-              <span class="setting-row"><span>Music volume</span><output id="song-volume-value" for="song-volume"></output></span>
-              <input type="range" id="song-volume" min="0" max="100">
-            </label>
-            <label class="setting">
-              <span class="setting-row"><span>Slice volume</span><output id="slice-volume-value" for="slice-volume"></output></span>
-              <input type="range" id="slice-volume" min="0" max="100">
-            </label>
-            <label class="setting">
-              <span class="setting-row"><span>Camera distance</span><output id="camera-distance-value" for="camera-distance"></output></span>
-              <input type="range" id="camera-distance" min="0" max="100">
-            </label>
-            <label class="setting">
-              <span class="setting-row"><span>Stage</span></span>
-              <select id="stage-select"><option value="auto">Song's choice</option></select>
-            </label>
-            <label class="setting setting-check app-only" hidden>
-              <span class="setting-row"><span>Daily challenge reminder (6 PM)</span><input type="checkbox" id="daily-reminder"></span>
-            </label>
-            <h3 class="panel-subtitle">How to play</h3>
-            <ul class="howto mouse-only">
-              <li>Swing the mouse through each block in the arrow's direction.</li>
-              <li><kbd>Space</kbd> pauses. <kbd>A</kbd> <kbd>D</kbd> dodge, <kbd>Shift</kbd> ducks, <kbd>W</kbd> <kbd>S</kbd> tilt.</li>
-            </ul>
-            <ul class="howto touch-only">
-              <li>Swipe through each block in the arrow's direction.</li>
-              <li>The stick in the corner moves you. The button at the top pauses.</li>
-            </ul>
+            <details class="setting-group" open>
+              <summary>Audio</summary>
+              <label class="setting">
+                <span class="setting-row"><span>Music volume</span><output id="song-volume-value" for="song-volume"></output></span>
+                <input type="range" id="song-volume" min="0" max="100">
+              </label>
+              <label class="setting">
+                <span class="setting-row"><span>Slice volume</span><output id="slice-volume-value" for="slice-volume"></output></span>
+                <input type="range" id="slice-volume" min="0" max="100">
+              </label>
+              <label class="setting setting-check">
+                <span class="setting-row"><span>Bluetooth mode</span><input type="checkbox" id="bluetooth-mode" aria-describedby="bluetooth-hint"></span>
+                <span id="bluetooth-hint" class="setting-hint">Delays the notes to match wireless headphones.</span>
+              </label>
+              <div class="setting">
+                <span class="setting-row"><label for="song-timing">Song timing</label><output id="song-timing-value" for="song-timing"></output></span>
+                <span class="stepper">
+                  <button type="button" id="song-timing-down" class="btn btn-ghost btn-sm" aria-label="Song timing minus 50 milliseconds">&minus;</button>
+                  <input type="range" id="song-timing" min="-500" max="500" step="50" aria-describedby="song-timing-hint">
+                  <button type="button" id="song-timing-up" class="btn btn-ghost btn-sm" aria-label="Song timing plus 50 milliseconds">+</button>
+                </span>
+                <span id="song-timing-hint" class="setting-hint">Notes come before the beat? Press +. After it? Press &minus;.</span>
+              </div>
+            </details>
+            <details class="setting-group">
+              <summary>Visual</summary>
+              <label class="setting">
+                <span class="setting-row"><span>Camera distance</span><output id="camera-distance-value" for="camera-distance"></output></span>
+                <input type="range" id="camera-distance" min="0" max="100">
+              </label>
+              <label class="setting">
+                <span class="setting-row"><span>Stage</span></span>
+                <select id="stage-select"><option value="auto">Song's choice</option></select>
+              </label>
+            </details>
+            <details class="setting-group">
+              <summary>Misc</summary>
+              <label class="setting setting-check app-only" hidden>
+                <span class="setting-row"><span>Daily challenge reminder (6 PM)</span><input type="checkbox" id="daily-reminder"></span>
+              </label>
+              <h3 class="panel-subtitle">How to play</h3>
+              <ul class="howto mouse-only">
+                <li>Swing the mouse through each block in the arrow's direction.</li>
+                <li><kbd>Space</kbd> pauses. <kbd>A</kbd> <kbd>D</kbd> dodge, <kbd>Shift</kbd> ducks, <kbd>W</kbd> <kbd>S</kbd> tilt.</li>
+              </ul>
+              <ul class="howto touch-only">
+                <li>Swipe through each block in the arrow's direction.</li>
+                <li>The stick in the corner moves you. The button at the top pauses.</li>
+              </ul>
+            </details>
             <button id="delete-account" class="btn btn-ghost btn-sm btn-danger" hidden>Delete my account</button>
           </section>
 
