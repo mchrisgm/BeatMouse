@@ -136,6 +136,28 @@ test('the joystick reads 0 in its dead zone and never past the edge', () => {
   assert.ok(Math.abs(Math.hypot(diagonal.x, diagonal.y) - 1) < 1e-9);
 });
 
+test('letting go of the joystick eases the player back to the middle', () => {
+  for (const fps of [30, 60, 120]) {
+    const cam = { eyeX: 0, eyeY: -25, eyeZ: 0, setPosition(x, y) { this.eyeX = x; this.eyeY = y; } };
+    const joystick = { x: 1, y: 1, held: true };
+    const { joystick_movement } = load('movement.js', {
+      cam, joystick, CONFIG: { eyeHeight: 25, joystickSpeed: 600, joystickReturnSeconds: 0.4 }, canvasState: 1, GAME: 1, deltaTime: 1000 / fps,
+    }, 'joystick_movement');
+    for (let i = 0; i < fps * 0.1; i++) joystick_movement(); // full tilt gets there within 0.1 s
+    assert.deepEqual([cam.eyeX, cam.eyeY], [50, 25]);
+
+    joystick.x = joystick.y = 0;
+    joystick.held = false;
+    const xs = [50];
+    for (let i = 0; i < fps * 0.4; i++) { joystick_movement(); xs.push(cam.eyeX); }
+    const steps = xs.slice(1).map((x, i) => xs[i] - x);
+    assert.ok(steps.every((s) => s > 0), 'always heads back, never past the middle');
+    assert.ok(steps[0] < Math.max(...steps) && steps.at(-1) < Math.max(...steps) / 2, `eases in and out at ${fps} fps`);
+    assert.ok(Math.abs(cam.eyeX - 2.5) < 0.05, `back after 0.4 s at ${fps} fps`);
+    assert.ok(Math.abs(cam.eyeY + 25 - cam.eyeX) < 1e-9, 'height eases the same way');
+  }
+});
+
 test('every Info.dat environment name gets its own stage', () => {
   const { STAGES, stageFor } = load('environments.js', {}, 'STAGES, stageFor');
   const envs = STAGES.map((s) => s.env);

@@ -2,7 +2,8 @@
 // (see the blade in functions.js), and the HUD has a pause button.
 
 // Joystick tilt as x and y from -1 to 1. Inside the dead zone it reads 0, so a resting thumb doesn't drift.
-const joystick = { x: 0, y: 0 };
+// held is true while a thumb is on the stick, dead zone included.
+const joystick = { x: 0, y: 0, held: false };
 
 // Offset of the thumb from the stick's centre, in px, to a tilt clamped to the unit circle.
 function joystickVector(dx, dy, radius, deadZone = 0.15) {
@@ -28,6 +29,7 @@ function initTouchControls() {
   const release = (event) => {
     if (event.pointerId != finger) return;
     finger = null;
+    joystick.held = false;
     joystick.x = joystick.y = 0;
     knob.style.transform = '';
   };
@@ -35,6 +37,7 @@ function initTouchControls() {
   base.addEventListener('pointerdown', (event) => {
     if (finger != null) return;
     finger = event.pointerId;
+    joystick.held = true;
     base.setPointerCapture(finger);
     move(event);
   });
