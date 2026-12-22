@@ -39,10 +39,11 @@ function generateNotes() {
   beats = [];
   obstacles = [];
   runEvents = [];
-  const notes = scoringNotes(mapData, seconds);
+  const from = practice ? practice.from : 0;
+  const notes = scoringNotes(mapData, seconds).filter((n) => n.t >= from);
   noteCount = notes.length;
   for (const n of notes) beats.push(new Block(n.t, lane(n.x), n.y, n.c, n.d, n.a, n.link));
-  if (!runModifiers.includes('noBombs')) for (const n of mapData.bombs) beats.push(new Block(seconds(n.b), lane(n.x), n.y, 3, 8, 0));
+  if (!runModifiers.includes('noBombs')) for (const n of mapData.bombs) if (seconds(n.b) >= from) beats.push(new Block(seconds(n.b), lane(n.x), n.y, 3, 8, 0));
   beats.sort((a, b) => a.time - b.time);
   // Light events play in song seconds, so they follow BPM changes like the notes do.
   const lights = parseLightEvents(beatmap).concat(mapData.lightshow ? parseLightEvents(mapData.lightshow) : []);
@@ -64,16 +65,29 @@ function resetStats() {
   intro_time = 0;
   comboMulti = 0;
   scoreSubmitted = false;
+  energy = CONFIG.energyStart;
+  runFailed = false;
+  saveStatus = '';
   song_audio.setVolume(options.song_Volume.value / 100);
 }
 
-// failed: One life ended the run early, so it doesn't count as clearing the song.
-function stopMusic(failed = false) {
+// The song ended, or the player ran out of energy (runFailed).
+function stopMusic() {
   song_audio.stop();
   sp = false;
   canvasState = ENDSCREEN;
+  // Notes the song ended on before they passed the beat line count as missed, as the server expects every note.
+  if (!runFailed) for (const b of beats) if (b.type != 3 && !b.hit && !b.missed) logRun(b.time, RUN_MISS);
+  if (practice) {
+    if (!practice.tutorial) saveStatus = "Practice runs aren't saved.";
+    return;
+  }
+  if (runFailed) {
+    saveStatus = "Failed songs aren't saved. No fail in Settings > Gameplay lets you play to the end.";
+    return;
+  }
+  reportRun({ score, hit, notes: noteCount });
   submitScore();
-  if (!failed) reportRun({ score, hit, notes: noteCount });
 }
 
 // How long after the audio clock the player hears the song: the output latency plus the Bluetooth mode and Song timing settings.
@@ -95,6 +109,9 @@ function logRun(time, points, cut) {
   const entry = [Math.round(time * 1e4) / 1e4, points];
   if (cut) entry.push(cut.t, cut.u, cut.v, cut.heading, cut.speed);
   runEvents.push(entry);
+  if (practice) return;
+  energy = nextEnergy(energy, points, runModifiers, CONFIG);
+  if (energy <= 0) runFailed = true;
 }
 
 function displayMap() {
@@ -117,7 +134,7 @@ function displayMap() {
     if (block.missed) {
       combo = 0;
       logRun(block.type == 3 ? songTime() : block.time, block.type == 3 ? RUN_BREAK : RUN_MISS);
-      if (block.type != 3 && runModifiers.includes('oneLife')) return stopMusic(true);
+      if (runFailed) return stopMusic();
       continue;
     }
     if (block.hit && block.type != 3) logRun(block.time, block.score, block.cut);
@@ -143,22 +160,28 @@ function displayMap() {
       combo = 0;
       logRun(t, RUN_BREAK);
       showPopup("Wall", width / 2, height * 0.7, "rgb(255, 60, 90)", true);
+      if (runFailed) return stopMusic();
     }
   }
 }
 
-async function startMap() {
+// Pass { from, speed } to practise; see training.js.
+async function startMap(practiceRun = null) {
   if (downloadingSong) return;
-  runModifiers = [...options.modifiers.value];
+  stopPreview();
+  practice = practiceRun;
+  runModifiers = practice ? options.modifiers.value.filter((m) => !practice.tutorial && !PRACTICE_IGNORES.includes(m)) : [...options.modifiers.value];
   runConfig = modifiedConfig(runModifiers, CONFIG);
-  runTicket = customSong || !loggedIn || !selected_Song ? null : requestRunTicket(selected_Song.name, selected_difficulty, runModifiers);
+  const ranked = rankedSong();
+  runTicket = practice || !loggedIn || !ranked ? null : requestRunTicket({ ...ranked, difficulty: selected_difficulty, modifiers: runModifiers });
   try {
     await loadAudio(selected_Song);
   } catch (e) {
     console.error("Could not load the song audio", e);
     return;
   }
-  song_audio.rate = songSpeed(runModifiers, CONFIG);
+  song_audio.rate = practice ? practice.speed : songSpeed(runModifiers, CONFIG);
+  song_audio.offset = practice ? practice.from : 0;
   resetStats();
   setEnvironmentSettings();
   generateNotes();

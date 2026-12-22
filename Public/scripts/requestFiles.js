@@ -151,6 +151,7 @@ async function readSong(sng) {
   loading = false;
   loaded = true;
   renderSongInfo();
+  playPreview();
 }
 
 async function selectDifficulty(id) {
@@ -179,18 +180,26 @@ async function selectDifficulty(id) {
   renderDifficulties();
 }
 
-const decodedSongs = new WeakMap();
+const songBuffers = new WeakMap(); // a song's files -> promise of its decoded audio
 
-// Downloads (once) and decodes (once per file) the selected song's audio.
+// Downloads and decodes the selected song's audio, once: the preview, practice and playing share it.
+function songBuffer(sng) {
+  const files = songFiles, name = songInfo.songFilename;
+  if (!songBuffers.has(files)) {
+    const load = async () => decodeAudio(files.get(name) || await getAudio(sng, name));
+    const buffer = load();
+    songBuffers.set(files, buffer);
+    buffer.catch(() => songBuffers.delete(files)); // so the next try downloads again
+  }
+  return songBuffers.get(files);
+}
+
 async function loadAudio(sng) {
   downloadingSong = true;
   try {
-    const name = songInfo.songFilename;
-    if (!songFiles.has(name)) songFiles.set(name, await getAudio(sng, name));
-    const blob = songFiles.get(name);
-    if (!decodedSongs.has(blob)) decodedSongs.set(blob, await decodeAudio(blob));
+    const buffer = await songBuffer(sng);
     if (song_audio) song_audio.stop();
-    song_audio = new Track(decodedSongs.get(blob));
+    song_audio = new Track(buffer);
   } finally {
     downloadingSong = false;
   }

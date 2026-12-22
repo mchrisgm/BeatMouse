@@ -59,7 +59,7 @@ function createApp({ catalog, scores, likes, users, dbx, oauth, google, apple, b
   app.use(['/login', '/discord', '/auth', '/api/auth'], limiter(15, 30));
   app.use(auth.router);
 
-  const runs = createRuns({ catalog, dbx, secret: jwtSecret, log });
+  const runs = createRuns({ catalog, dbx, secret: jwtSecret, log, fetchImpl });
 
   // Every request checks Dropbox for changes, because a timer can't be relied on: the host may run
   // several copies of this server and freezes idle ones.
@@ -109,14 +109,22 @@ function createApp({ catalog, scores, likes, users, dbx, oauth, google, apple, b
     const { song, difficulty } = req.query;
     if (typeof song !== 'string' || typeof difficulty !== 'string') return res.status(400).json({ error: 'song and difficulty are required' });
     res.set('Cache-Control', 'no-cache');
-    res.json({ scores: await scores.top(song, difficulty) });
+    const user = await auth.currentUser(req);
+    const [top, me] = await Promise.all([scores.top(song, difficulty), user ? scores.rank(song, difficulty, user.id) : null]);
+    res.json({ scores: top, me }); // me: { rank, score }, for players below the top 10
+  }));
+
+  // The player's best run on everything they have played, for the song list and their profile.
+  app.get('/api/me/scores', limiter(1, 60), auth.requireUser, asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ scores: await scores.ofUser(req.user.id) });
   }));
 
   app.post('/api/runs', limiter(1, 20), auth.requireUser, express.json({ limit: '1kb' }), songsReady, asyncHandler(async (req, res) => {
-    const { song, difficulty, modifiers = [] } = req.body || {};
+    const { song, difficulty, modifiers = [], hash } = req.body || {};
     if (typeof song !== 'string' || typeof difficulty !== 'string') return res.status(400).json({ error: 'song and difficulty are required' });
     if (!validModifiers(modifiers, CONFIG)) return res.status(400).json({ error: 'Unknown or conflicting modifiers' });
-    const ticket = await runs.start(req.user, song, difficulty, modifiers);
+    const ticket = await runs.start(req.user, song, difficulty, modifiers, hash);
     if (!ticket) return res.status(400).json({ error: 'Unknown song or difficulty' });
     res.json({ ticket });
   }));

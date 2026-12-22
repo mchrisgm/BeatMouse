@@ -15,6 +15,9 @@ const default_options = {
   song_Name: 'Lone_Digger',
   song_Difficulty: '',
   song_View: 'all', // 'all', 'liked', 'beatsaver' or 'album:<name>'
+  song_Sort: 'title', // a SONG_SORTS name
+  song_Filter: 'all', // 'all', 'unplayed' or a difficulty
+  song_Preview: {mode:'toggle',value:true},
   song_Volume: {mode:'slider',value:20,min:0,max:100,},
   slice_Volume: {mode:'slider',value:10,min:0,max:100,},
   bluetooth: {mode:'toggle',value:false},
@@ -81,6 +84,7 @@ let customSong = false;
 let scoreSubmitted = false;
 let leaderboardKey = null;
 let leaderboardEntries = [];
+let leaderboardMe = null; // the player's own { rank, score } on it
 
 let beats;
 let obstacles;
@@ -98,6 +102,9 @@ let noteCount;
 let runEvents = [];
 let runTicket = null; // a promise of the server's signed start-of-run ticket, needed to save a score
 let comboMulti = 0;
+let energy = 0; // 0 to 100, see nextEnergy in scoring.js
+let runFailed = false;
+let saveStatus = ''; // what became of the score, for the results screen
 
 let intro;
 let intro_time;

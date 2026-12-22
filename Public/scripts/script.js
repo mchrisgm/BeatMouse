@@ -51,6 +51,7 @@ async function preload() {
   renderSongViews();
   renderSongList();
   loadLikes().then(renderSongList);
+  loadBests().then(() => { renderSongList(); if (loaded) renderDifficulties(); });
 
   try {
     sliceBuffer = await loadSoundBuffer('sounds/HitShortRight2.ogg');
@@ -152,4 +153,4 @@ function pauseForBackground() {
     if (song_audio.isPlaying()) song_audio.pause();
   }
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) pauseForBackground(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { pauseForBackground(); stopPreview(); } });

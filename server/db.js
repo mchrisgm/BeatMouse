@@ -118,6 +118,15 @@ function openDatabase({ url, dbx, dir, log, pool = new Pool({ connectionString: 
       const best = await q('SELECT score FROM scores WHERE song=$1 AND difficulty=$2 AND user_id=$3', [song, difficulty, user.id]);
       return { improved: false, best: best.rows[0].score };
     },
+    async rank(song, difficulty, userId) {
+      const { rows } = await q(`SELECT me.score, (SELECT count(*) FROM scores s WHERE s.song=$1 AND s.difficulty=$2
+          AND (s.score > me.score OR (s.score = me.score AND s.at < me.at)))::int + 1 AS rank
+        FROM scores me WHERE me.song=$1 AND me.difficulty=$2 AND me.user_id=$3`, [song, difficulty, userId]);
+      return rows.length ? { rank: rows[0].rank, score: rows[0].score } : null;
+    },
+    async ofUser(userId) {
+      return (await q('SELECT song, difficulty, score, hit, notes FROM scores WHERE user_id=$1', [userId])).rows;
+    },
     async remove(song, difficulty, userId) {
       return (await q('DELETE FROM scores WHERE song=$1 AND difficulty=$2 AND user_id=$3', [song, difficulty, userId])).rowCount > 0;
     },

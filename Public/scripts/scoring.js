@@ -46,7 +46,7 @@ function accuracyPoints(heading, x, y) {
 // ---- gameplay modifiers: a list of CONFIG.scoreMultipliers names ----
 
 // Pairs that contradict each other, or would pay twice for the same thing.
-const MODIFIER_CLASHES = [['dots', 'vanish'], ['ghost', 'vanish'], ['slow', 'fast'], ['bigHitbox', 'strict']];
+const MODIFIER_CLASHES = [['noFail', 'oneLife'], ['dots', 'vanish'], ['ghost', 'vanish'], ['slow', 'fast'], ['bigHitbox', 'strict']];
 const clashesWith = (name) => MODIFIER_CLASHES.filter((pair) => pair.includes(name)).map(([a, b]) => (a == name ? b : a));
 
 function validModifiers(list, config) {
@@ -68,9 +68,18 @@ function modifiedConfig(modifiers, config) {
   return out;
 }
 
+// Energy after one run log entry: points for a cut, -1 for a miss, -2 for a bomb or a wall. At 0 the song is failed.
+// With One life only a miss counts, and the first one takes it all.
+function nextEnergy(energy, points, modifiers, config) {
+  if (modifiers.includes('noFail')) return energy;
+  if (modifiers.includes('oneLife')) return points == -1 ? 0 : energy;
+  const change = points > 0 ? config.energyPerCut : points < 0 ? -config.energyPerMiss : 0;
+  return Math.max(0, Math.min(100, energy + change));
+}
+
 function modifiedHeading(heading, modifiers) {
   if (heading == null || modifiers.includes('dots')) return null;
   return modifiers.includes('mirror') ? Math.PI - heading : heading;
 }
 
-if (typeof module != 'undefined') module.exports = { judgeCut, roundCut, noteHeading, validModifiers, scoreMultiplier, songSpeed, modifiedConfig, modifiedHeading };
+if (typeof module != 'undefined') module.exports = { judgeCut, roundCut, noteHeading, validModifiers, scoreMultiplier, songSpeed, modifiedConfig, modifiedHeading, nextEnergy };
